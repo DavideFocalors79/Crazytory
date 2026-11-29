@@ -20,8 +20,11 @@ func _ready() -> void:
 
 
 ## Il font pixel è nitido solo a scala 1:1, quindi la finestra parte a 540×960
-## e viene ridotta solo se lo schermo è troppo basso.
+## e viene ridotta solo se lo schermo è troppo basso. Solo su PC: nel browser e
+## sul telefono la dimensione la decide la pagina, e forzarla sposta l'area dei tocchi.
 func _fit_window() -> void:
+	if not OS.has_feature("pc"):
+		return
 	var win := get_window()
 	if win.mode != Window.MODE_WINDOWED or DisplayServer.get_name() == "headless":
 		return
