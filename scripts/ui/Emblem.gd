@@ -7,7 +7,7 @@ const TINTS := {
 	"ins": "#2f8f6b", "hot": "#c8452f", "tip": "#2f9e55", "lucky": "#3f9b4a", "lure": "#b03a48",
 	"rich": "#2c8a62", "wide": "#2a8fb5", "focus": "#8a3a3a", "rig": "#7a4cc2", "gold": "#b8932b",
 	"top5": "#d1a02a", "chips": "#2a7fb8", "slot": "#5b6f73", "reroll": "#2f9e55", "wheel_normal": "#2d6b78",
-	"wheel_hunt": "#8a3a3a", "wheel_flip": "#b8732b",
+	"wheel_hunt": "#8a3a3a", "wheel_flip": "#b8732b", "refund": "#3a6f9e",
 }
 
 const WHEEL_COLS := ["#ffd23f", "#29d3ff", "#ff7ad9", "#7dff6b", "#ff8a3d", "#a98bff", "#ff4d4d", "#ffffff"]
@@ -200,6 +200,10 @@ static func paint(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
 		"reroll":
 			_cw_arrow(ci, c, r * 0.62, -PI * 0.9, PI * 0.1, Color("#4ce08a"), r * 0.26)
 			_cw_arrow(ci, c, r * 0.62, PI * 0.1, PI * 1.1, Color("#4ce08a"), r * 0.26)
+		"refund":
+			_cw_arrow(ci, c, r * 0.9, -PI * 0.75, PI * 0.95, Color("#e8eef0"), r * 0.2)
+			_disc(ci, c, r * 0.5, Color("#ffd23f"), 3.0)
+			_text(ci, "1", c, int(r * 0.7), Color("#8a6b1f"))
 		"lock":
 			ci.draw_arc(c + Vector2(0, -r * 0.2), r * 0.45, PI, TAU, 16, Style.LINE, r * 0.34)
 			ci.draw_arc(c + Vector2(0, -r * 0.2), r * 0.45, PI, TAU, 16, Style.MUTED, r * 0.18)

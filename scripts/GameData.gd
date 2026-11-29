@@ -40,6 +40,7 @@ const JOKERS := [
 	{"id": "rig", "n": "Moneta truccata", "d": "Il Coin Flip vince col lato migliore", "p": 7},
 	{"id": "gold", "n": "Flapper d’oro", "d": "Crazy Time parte con valori ×2", "p": 7},
 	{"id": "top5", "n": "Slot truccato", "d": "Il Top Slot vale almeno ×5", "p": 7},
+	{"id": "refund", "n": "Cauzione", "d": "Quando vinci, ti viene restituita la puntata vincente", "p": 6},
 ]
 
 const BOSSES := [

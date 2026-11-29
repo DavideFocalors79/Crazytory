@@ -338,7 +338,8 @@ func _resolve(k: String) -> void:
 	m *= float(gs.top.get(k, 1))
 
 	var win := roundi(st * m * jm)
-	gs.chips += st + win
+	# la puntata vinta non torna indietro, a meno che non si abbia la Cauzione
+	gs.chips += win + (st if gs.has_joker("refund") else 0)
 	gs.pts += win
 	if gs.has_joker("tip"):
 		gs.money += 1
