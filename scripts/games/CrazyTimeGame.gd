@@ -1,36 +1,13 @@
 class_name CrazyTimeGame
 extends VBoxContainer
-## Crazy Time: scegli un flapper, la ruota gira e i ×2 / ×3 moltiplicano i valori.
+## Crazy Time: scegli un flapper, la ruota gira e i ×2 / ×3 moltiplicano i valori dei flapper.
 
 const FLAPS := [[Color("#2f6bff"), "Blu"], [Color("#22b455"), "Verde"], [Color("#f2c200"), "Giallo"]]
 const POOL := [10, 10, 15, 20, 25, 25, 50, 50, 100, 200]
 const RING := ["b", "g", "y", "b", "g", "y", "D", "b", "g", "y", "b", "g", "y", "T", "b", "g", "y", "b", "g", "D"]
-const RING_COL := {"b": Color("#2f6bff"), "g": Color("#22b455"), "y": Color("#f2c200"), "D": Color("#e8334a"), "T": Color("#a030ff")}
 
-
-class RingCell extends Control:
-	var kind := "b"
-	var on := false:
-		set(v):
-			on = v
-			modulate.a = 1.0 if v else 0.45
-			queue_redraw()
-
-	func _init() -> void:
-		custom_minimum_size = Vector2(36, 30)
-		modulate.a = 0.45
-
-	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), RING_COL[kind])
-		if kind == "D" or kind == "T":
-			var f := Style.font(true)
-			var s := "×2" if kind == "D" else "×3"
-			var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-			draw_string(f, Vector2((size.x - w) / 2.0, size.y / 2.0 + 5.0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
-		else:
-			draw_circle(size / 2.0, 4.0, Color.WHITE)
-		if on:
-			draw_rect(Rect2(Vector2.ONE, size - Vector2(2, 2)), Color.WHITE, false, 3.0)
+var _labels: Array = []
+var _panels: Array = []
 
 
 func run(gs: GameState) -> int:
@@ -55,56 +32,33 @@ func run(gs: GameState) -> int:
 		})
 		b.pressed.connect(func() -> void: choice[0] = i)
 		flap_row.add_child(b)
+
+	var wheel := BonusWheel.new(RING)
+	add_child(wheel)
+
 	while choice[0] < 0:
 		await get_tree().process_frame
 	var ch: int = choice[0]
 
 	var mu := 2 if gs.has_joker("gold") else 1
-	var show_flaps := func() -> void:
-		for c in flap_row.get_children():
-			flap_row.remove_child(c)
-			c.queue_free()
-		for i in 3:
-			var p := PanelContainer.new()
-			p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			p.modulate.a = 1.0 if i == ch else 0.5
-			p.add_theme_stylebox_override("panel", Style.box(FLAPS[i][0], Color.WHITE if i == ch else Style.LINE, 3, 8, 3, Style.SHADOW, 6, 14))
-			var l := Style.label("%d×" % (vals[i] * mu), 20, Color.WHITE, true)
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			p.add_child(l)
-			flap_row.add_child(p)
-	show_flaps.call()
-	hint.text = "La ruota gira…"
+	for c in flap_row.get_children():
+		flap_row.remove_child(c)
+		c.queue_free()
+	_make_panels(flap_row, ch, vals, mu)
+	hint.text = "Il tuo flapper è %s. La ruota sta per girare…" % FLAPS[ch][1].to_lower()
+	await Style.sleep(self, 1.0)
 
-	var grid := GridContainer.new()
-	grid.columns = 10
-	grid.add_theme_constant_override("h_separation", 3)
-	grid.add_theme_constant_override("v_separation", 3)
-	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	add_child(grid)
-	var cells: Array = []
-	for k in RING:
-		var c := RingCell.new()
-		c.kind = k
-		cells.append(c)
-		grid.add_child(c)
-
-	var pos := 0
 	while true:
-		var landing := randi() % 20
-		var steps := 30 + ((landing - pos + 20) % 20)
-		for t in range(1, steps + 1):
-			cells[pos].on = false
-			pos = (pos + 1) % 20
-			cells[pos].on = true
-			await Style.sleep(self, (25.0 + t * t / 30.0) / 1000.0)
-		var x: String = RING[pos]
+		var landing := randi() % RING.size()
+		hint.text = "La ruota gira…"
+		await wheel.spin_to(landing)
+		var x: String = RING[landing]
 		if x == "D" or x == "T":
 			mu *= 2 if x == "D" else 3
-			show_flaps.call()
+			_set_values(vals, mu)
+			wheel.pulse_hub()
 			hint.text = "DOUBLE! Valori ×2, la ruota gira ancora." if x == "D" else "TRIPLE! Valori ×3, la ruota gira ancora."
-			await Style.sleep(self, 1.2)
-			hint.text = "La ruota gira…"
+			await Style.sleep(self, 1.5)
 			continue
 		var val: int = vals[ch] * mu
 		hint.text = "Il tuo flapper paga %d×" % val
@@ -113,3 +67,35 @@ func run(gs: GameState) -> int:
 		await ok.pressed
 		return val
 	return 0
+
+
+func _make_panels(row: HBoxContainer, ch: int, vals: Array, mu: int) -> void:
+	_labels.clear()
+	_panels.clear()
+	for i in 3:
+		var p := PanelContainer.new()
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		p.modulate.a = 1.0 if i == ch else 0.5
+		p.add_theme_stylebox_override("panel", Style.box(FLAPS[i][0], Color.WHITE if i == ch else Style.LINE, 3, 8, 3, Style.SHADOW, 6, 12))
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		p.add_child(v)
+		var nm := Style.label(FLAPS[i][1], 13, Color(1, 1, 1, 0.85))
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(nm)
+		var l := Style.label("%d×" % (vals[i] * mu), 24, Color.WHITE, true)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+		p.resized.connect(func() -> void: p.pivot_offset = p.size / 2.0)
+		row.add_child(p)
+		_panels.append(p)
+		_labels.append(l)
+
+
+func _set_values(vals: Array, mu: int) -> void:
+	for i in 3:
+		_labels[i].text = "%d×" % (vals[i] * mu)
+		var p: Control = _panels[i]
+		var t := create_tween()
+		t.tween_property(p, "scale", Vector2(1.18, 1.18), 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		t.tween_property(p, "scale", Vector2.ONE, 0.2)

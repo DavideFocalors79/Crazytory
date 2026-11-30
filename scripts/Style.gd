@@ -131,5 +131,15 @@ static func sleep(node: Node, secs: float) -> void:
 	await node.get_tree().create_timer(secs).timeout
 
 
+## Testo centrato in (c) dentro un _draw, con contorno scuro opzionale.
+static func draw_centered(ci: CanvasItem, s: String, c: Vector2, px: int, col: Color = Color.WHITE, outline: int = 0) -> void:
+	var f := font(true)
+	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var pos := Vector2(c.x - w / 2.0, c.y + (f.get_ascent(px) - f.get_descent(px)) / 2.0)
+	if outline > 0:
+		ci.draw_string_outline(f, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, outline, LINE)
+	ci.draw_string(f, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
+
+
 static func fmt(v: float) -> String:
 	return str(roundi(v)) if is_equal_approx(v, roundf(v)) else str(snappedf(v, 0.01))

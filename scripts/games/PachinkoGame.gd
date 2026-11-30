@@ -1,43 +1,185 @@
 class_name PachinkoGame
 extends VBoxContainer
-## Pachinko: pallina su una tavola di Galton, gli slot "×2" raddoppiano e la pallina ricade.
+## Pachinko con fisica vera: gravità, rimbalzi sui chiodi e slot in fondo.
+## Gli slot "×2" raddoppiano i valori e la pallina ricade.
 
-const K := 1.2
-const W := 300.0
-const H := 236.0
-const STEP := 16.67
+const W := 420.0
+const H := 540.0
+const N := 9
+const SW := W / N
+const BALL_R := 8.0
+const PEG_R := 5.0
+const SLOT_TOP := 468.0
+const FLOOR_Y := 530.0
+const ROWS := 10
+const ROW0_Y := 72.0
+const ROW_DY := 37.0
+const GRAVITY := 1000.0
+const MAX_V := 1000.0
+const BOUNCE := 0.3
+const DRAG_X := 5.5
+const SUBSTEPS := 4
 
 
 class Board extends Control:
-	var slots: Array = []
-	var ball := Vector2(150, 8)
+	signal landed(bin: int)
+
+	var slots: Array = [200, "D", 50, 15, 10, 15, 50, "D", 200]
+	var pegs := PackedVector2Array()
+	var flash := PackedFloat32Array()
+	var ball := Vector2(W / 2.0, 22.0)
+	var vel := Vector2.ZERO
+	var active := false
+	var bin := -1
+	var hit_bin := -1
+	var trail: Array = []
+	var _rest := 0.0
+	var _stuck := 0.0
+	var _t := 0.0
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(W * K, H * K)
+		custom_minimum_size = Vector2(W, H)
 		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		# file di chiodi sfalsate: l'ultima è proprio sopra i separatori degli slot
+		for row in ROWS:
+			var y := ROW0_Y + row * ROW_DY
+			if (ROWS - 1 - row) % 2 == 0:
+				for k in range(1, N):
+					pegs.append(Vector2(k * SW, y))
+			else:
+				for k in N:
+					pegs.append(Vector2((k + 0.5) * SW, y))
+		flash.resize(pegs.size())
+
+	func drop() -> void:
+		ball = Vector2(W / 2.0 + randf_range(-6.0, 6.0), 22.0)
+		vel = Vector2(randf_range(-25.0, 25.0), 0.0)
+		bin = -1
+		hit_bin = -1
+		_rest = 0.0
+		_stuck = 0.0
+		trail.clear()
+		active = true
+
+	func double_slots() -> void:
+		var d: Array = []
+		for x in slots:
+			d.append(x if x is String else x * 2)
+		slots = d
+		queue_redraw()
+
+	func _physics_process(delta: float) -> void:
+		_t += delta
+		for i in SUBSTEPS:
+			step(delta / SUBSTEPS)
+		if active:
+			trail.append(ball)
+			if trail.size() > 12:
+				trail.pop_front()
+		queue_redraw()
+
+	func step(dt: float) -> void:
+		for i in flash.size():
+			if flash[i] > 0.0:
+				flash[i] = maxf(0.0, flash[i] - dt * 4.0)
+		if not active:
+			return
+		vel.y = minf(vel.y + GRAVITY * dt, MAX_V)
+		vel.x *= maxf(0.0, 1.0 - DRAG_X * dt)
+		ball += vel * dt
+
+		if ball.x < BALL_R:
+			ball.x = BALL_R
+			vel.x = absf(vel.x) * 0.5
+		elif ball.x > W - BALL_R:
+			ball.x = W - BALL_R
+			vel.x = -absf(vel.x) * 0.5
+
+		if bin < 0:
+			var min_d := BALL_R + PEG_R
+			for i in pegs.size():
+				var d := ball - pegs[i]
+				var d2 := d.length_squared()
+				if d2 >= min_d * min_d:
+					continue
+				var n := d / sqrt(d2) if d2 > 0.0001 else Vector2.UP
+				# piccola irregolarità: evita che la pallina resti in bilico in cima a un chiodo
+				n = Vector2(n.x + randf_range(-0.05, 0.05), n.y).normalized()
+				ball = pegs[i] + n * min_d
+				var vn := vel.dot(n)
+				if vn < 0.0:
+					vel -= n * (1.0 + BOUNCE) * vn
+					vel *= 0.93
+					if vn < -80.0:
+						flash[i] = 1.0
+			if vel.length() < 25.0:
+				_stuck += dt
+				if _stuck > 1.0:
+					vel = Vector2(randf_range(-160.0, 160.0), -90.0)
+					_stuck = 0.0
+			else:
+				_stuck = 0.0
+			if ball.y + BALL_R >= SLOT_TOP:
+				bin = clampi(int(ball.x / SW), 0, N - 1)
+		else:
+			var lo := bin * SW + BALL_R + 2.0
+			var hi := (bin + 1) * SW - BALL_R - 2.0
+			if ball.x < lo:
+				ball.x = lo
+				vel.x = absf(vel.x) * 0.3
+			elif ball.x > hi:
+				ball.x = hi
+				vel.x = -absf(vel.x) * 0.3
+			if ball.y > FLOOR_Y - BALL_R:
+				ball.y = FLOOR_Y - BALL_R
+				vel.y = -vel.y * 0.35 if vel.y > 60.0 else 0.0
+				vel.x *= 0.8
+			if ball.y >= FLOOR_Y - BALL_R - 0.5 and vel.length() < 60.0:
+				_rest += dt
+			else:
+				_rest = 0.0
+			if _rest > 0.35:
+				active = false
+				hit_bin = bin
+				landed.emit(bin)
+
+	func _slot_color(v) -> Color:
+		if v is String:
+			return Style.PINK
+		if v >= 100:
+			return Style.GOLD
+		if v >= 25:
+			return Style.CYAN
+		return Style.RAISED
 
 	func _draw() -> void:
-		draw_style_box(Style.box(Style.LINE, Style.LINE, 0, 10, 0, Style.SHADOW, 0, 0), Rect2(Vector2.ZERO, size))
-		for r in 8:
-			for j in r + 1:
-				draw_circle(Vector2(150 + (2 * j - r) * STEP, r * 22 + 31) * K, 3.0 * K, Color("#a995d6"))
-		var f := Style.font(true)
-		for i in slots.size():
-			var rect := Rect2(i * (W / 9.0) * K, (H - 26.0) * K, (W / 9.0) * K, 26.0 * K)
-			draw_rect(rect, Style.LINE)
-			draw_rect(rect, Color("#374244"), false, 1.0)
-			var v = slots[i]
-			var s := "×2" if v is String else "%d×" % v
-			var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-			draw_string(f, Vector2(rect.position.x + (rect.size.x - w) / 2.0, rect.position.y + rect.size.y / 2.0 + 4.0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Style.GOLD)
-		draw_circle(ball * K, 7.0 * K, Style.CYAN)
+		draw_style_box(Style.box(Color("#0f191b"), Style.LINE, 0, 12, 3, Style.SHADOW, 0, 0), Rect2(Vector2.ZERO, size))
 
-	func move_ball(p: Vector2, secs: float) -> Tween:
-		var t := create_tween()
-		t.tween_method(func(v: Vector2) -> void:
-			ball = v
-			queue_redraw(), ball, p, secs)
-		return t
+		for i in N:
+			var rect := Rect2(i * SW + 2.0, SLOT_TOP, SW - 4.0, H - SLOT_TOP - 4.0)
+			var col := _slot_color(slots[i])
+			var lit := hit_bin == i and fmod(_t, 0.5) < 0.3
+			draw_rect(rect, col.darkened(0.55) if not lit else col)
+			draw_rect(rect, col, false, 2.0)
+			var s: String = "×2" if slots[i] is String else "%d×" % slots[i]
+			Style.draw_centered(self, s, rect.get_center() + Vector2(0, 10), 15, Color.WHITE if not lit else Style.INK, 3 if not lit else 0)
+		for k in range(0, N + 1):
+			draw_line(Vector2(k * SW, SLOT_TOP), Vector2(k * SW, H - 3.0), Color("#b9c8cb"), 4.0)
+
+		for i in pegs.size():
+			var f := flash[i]
+			if f > 0.0:
+				draw_circle(pegs[i], PEG_R + 5.0 * f, Color(1.0, 0.82, 0.25, 0.35 * f))
+			draw_circle(pegs[i], PEG_R + 1.5, Style.LINE)
+			draw_circle(pegs[i], PEG_R, Color("#ffd23f") if f > 0.3 else Color("#d8e4e6"))
+			draw_circle(pegs[i] + Vector2(-1.5, -1.5), 1.6, Color(1, 1, 1, 0.8))
+
+		for i in trail.size():
+			draw_circle(trail[i], BALL_R * (0.3 + 0.5 * i / trail.size()), Color(0.0, 0.62, 1.0, 0.05 + 0.2 * i / trail.size()))
+		draw_circle(ball + Vector2(2, 3), BALL_R, Color(0, 0, 0, 0.35))
+		draw_circle(ball, BALL_R + 1.5, Style.LINE)
+		draw_circle(ball, BALL_R, Style.CYAN)
+		draw_circle(ball + Vector2(-2.5, -2.5), 2.6, Color(1, 1, 1, 0.85))
 
 
 func run(_gs: GameState) -> int:
@@ -46,32 +188,20 @@ func run(_gs: GameState) -> int:
 	add_child(Style.title("Pachinko", "PA"))
 
 	var board := Board.new()
-	board.slots = [200, "D", 50, 15, 10, 15, 50, "D", 200]
 	add_child(board)
-	var msg := Style.wrapped("La pallina cade…", 16)
+	var msg := Style.wrapped("La pallina sta per cadere…", 16)
 	add_child(msg)
 
+	await Style.sleep(self, 0.9)
 	while true:
-		board.ball = Vector2(150, 8)
-		board.queue_redraw()
-		await Style.sleep(self, 0.5)
-		var n := 0
-		for r in 8:
-			if randf() < 0.5:
-				n += 1
-			board.move_ball(Vector2(150 + (2 * n - (r + 1)) * STEP, 39 + r * 22), 0.2)
-			await Style.sleep(self, 0.26)
-		board.move_ball(Vector2(board.ball.x, 212), 0.2)
-		await Style.sleep(self, 0.4)
-		var val = board.slots[n]
+		board.drop()
+		msg.text = "La pallina cade…"
+		var b: int = await board.landed
+		var val = board.slots[b]
 		if val is String:
-			var doubled: Array = []
-			for x in board.slots:
-				doubled.append(x if x is String else x * 2)
-			board.slots = doubled
-			board.queue_redraw()
+			board.double_slots()
 			msg.text = "DOUBLE! I valori raddoppiano e la pallina cade ancora."
-			await Style.sleep(self, 1.2)
+			await Style.sleep(self, 1.4)
 			continue
 		msg.text = "Pallina nello slot %d×" % val
 		var ok := Style.cta("Continua")
