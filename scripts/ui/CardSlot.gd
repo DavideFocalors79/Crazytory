@@ -3,7 +3,8 @@ extends VBoxContainer
 ## Carta + didascalia + pulsante d'azione (compra/vendi) che compare solo quando la carta è selezionata.
 
 var card: Card
-var action: PixelButton
+var actions_box: HBoxContainer
+var action_buttons: Array = []
 
 
 ## opts: size, price, affordable, caption, action (testo), color, enabled, cb (Callable), wobble
@@ -21,6 +22,7 @@ func _build(data: Dictionary, o: Dictionary) -> void:
 	card.affordable = o.get("affordable", true)
 	card.wobble = o.get("wobble", false)
 	card.phase = o.get("phase", 0.0)
+	card.glow = o.get("glow", false)
 	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	add_child(card)
 
@@ -38,24 +40,41 @@ func _build(data: Dictionary, o: Dictionary) -> void:
 		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(cap)
 
+	var acts: Array = o.get("actions", [])
 	if o.has("action"):
+		acts = [{"text": o["action"], "color": o.get("color", Style.CYAN), "enabled": o.get("enabled", true), "cb": o["cb"]}]
+	if not acts.is_empty():
 		var wrap := Control.new()
-		wrap.custom_minimum_size = Vector2(sz.x + 14, 42)
+		wrap.custom_minimum_size = Vector2(maxf(sz.x + 14.0, 96.0 if acts.size() > 1 else 0.0), 42)
 		wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		wrap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		add_child(wrap)
-		var col: Color = o.get("color", Style.CYAN)
-		action = PixelButton.make(o["action"], {
-			"bg": col, "shadow_col": col.darkened(0.45), "depth": 3, "radius": 6, "font_px": 14,
-			"dis_bg": Style.RAISED, "dis_shadow": Color("#2a3335"),
-		})
-		action.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		action.offset_bottom = -4
-		action.visible = false
-		action.set_enabled(o.get("enabled", true))
-		action.pressed.connect(o["cb"])
-		wrap.add_child(action)
+		var row := HBoxContainer.new()
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.offset_bottom = -4
+		row.add_theme_constant_override("separation", 4)
+		row.visible = false
+		wrap.add_child(row)
+		actions_box = row
+		for a in acts:
+			var col: Color = a.get("color", Style.CYAN)
+			var b := PixelButton.make(a["text"], {
+				"bg": col, "shadow_col": col.darkened(0.45), "depth": 3, "radius": 6, "font_px": 13,
+				"dis_bg": Style.RAISED, "dis_shadow": Color("#2a3335"),
+				"size_flags_horizontal": Control.SIZE_EXPAND_FILL,
+			})
+			b.set_enabled(a.get("enabled", true))
+			b.pressed.connect(a["cb"])
+			row.add_child(b)
+			action_buttons.append(b)
 		card.selection_changed.connect(_on_selection)
 
 
+## Abilita o disabilita tutti i pulsanti d'azione (es. durante le animazioni).
+func set_actions_enabled(on: bool) -> void:
+	for b in action_buttons:
+		b.set_enabled(on)
+
+
 func _on_selection(sel: bool) -> void:
-	action.visible = sel
+	actions_box.visible = sel

@@ -13,6 +13,7 @@ var price := -1
 var affordable := true
 var selectable := true
 var highlight := false
+var glow := false
 var interactive := true
 var tip_enabled := true
 var wobble := false
@@ -126,6 +127,8 @@ func _process(delta: float) -> void:
 		var s := 1.0 + 0.07 * lift
 		scale = Vector2(s, s)
 		queue_redraw()
+	if glow:
+		queue_redraw()
 	var target := base_rot
 	if hovered and interactive:
 		target += clampf(get_local_mouse_position().x / maxf(size.x, 1.0) - 0.5, -0.5, 0.5) * 16.0
@@ -138,6 +141,11 @@ func _draw() -> void:
 	var s := size
 	var o := Vector2(0, -8.0 * lift)
 	var tint: Color = data.get("tint", Color("#4a5759"))
+	if glow:
+		var pulse := 0.5 + 0.5 * sin(phase * 4.0)
+		for i in 4:
+			var g := 4.0 + i * 5.0 * (0.6 + 0.4 * pulse)
+			draw_style_box(Style.box(Color(1.0, 0.82, 0.3, 0.22 - i * 0.04), Color(0, 0, 0, 0), 0, 14, 0, Style.SHADOW, 0, 0), Rect2(o - Vector2(g, g), s + Vector2(g, g) * 2.0))
 	draw_style_box(Style.box(Color(0, 0, 0, 0.4), Color(0, 0, 0, 0), 0, 10, 0, Style.SHADOW, 0, 0), Rect2(Vector2(0, 6.0 + 5.0 * lift), s))
 	var border := Style.GOLD if (highlight or selected) else Style.LINE
 	draw_style_box(Style.box(tint.darkened(0.55), border, 0, 10, 3, Style.SHADOW, 0, 0), Rect2(o, s))
@@ -150,9 +158,9 @@ func _draw() -> void:
 	Emblem.paint(self, str(data.get("emblem", "")), o + Vector2(s.x / 2.0, s.y * 0.45), s.x * 0.33)
 
 	if price >= 0:
-		var tag := Rect2(o + Vector2(s.x / 2.0 - 25.0, s.y - 13.0), Vector2(50, 24))
+		var tag := Rect2(o + Vector2(s.x / 2.0 - 29.0, s.y - 13.0), Vector2(58, 24))
 		draw_style_box(Style.box(Style.GOLD if affordable else Style.RAISED, Style.LINE, 0, 8, 2, Style.SHADOW, 0, 0), tag)
 		var f := Style.font(true)
-		var txt := "$%d" % price
+		var txt := "$%d" % price if price > 0 else "Gratis"
 		var w := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 		draw_string(f, tag.position + Vector2((tag.size.x - w) / 2.0, 17.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Style.INK if affordable else Style.MUTED)

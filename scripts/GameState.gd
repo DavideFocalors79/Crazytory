@@ -27,6 +27,13 @@ var offer_jokers: Array = []
 var offer_segs: Array = []
 var top: Dictionary = {}
 
+# consumabili (3 slot condivisi), livelli dei segmenti, arcano attivo e offerte del negozio
+var consumables: Array = []
+var levels: Dictionary = {}
+var forced := ""
+var offer_cons: Array = []
+var boss_reward := ""
+
 
 func new_run(wheel: String = "normal", stake_level: int = 0) -> void:
 	wheel_id = wheel
@@ -39,6 +46,11 @@ func new_run(wheel: String = "normal", stake_level: int = 0) -> void:
 	chip = 10
 	money = 4
 	jokers = []
+	consumables = []
+	levels = {}
+	forced = ""
+	offer_cons = []
+	boss_reward = ""
 	joker_slots = 4 if stake >= 4 else 5
 	reroll = 0
 	cnt = {}
@@ -167,6 +179,72 @@ func roll_offers() -> void:
 	pool.shuffle()
 	offer_jokers = pool.slice(0, 3)
 	offer_segs = [GameData.KEYS.pick_random(), GameData.KEYS.pick_random()]
+	var cp: Array = GameData.CONSUMABLES.map(func(c: Dictionary) -> String: return c["id"])
+	cp.shuffle()
+	offer_cons = cp.slice(0, 3)
+
+
+func random_consumable() -> String:
+	return GameData.CONSUMABLES.pick_random()["id"]
+
+
+# ---------------------------------------------------------------- consumabili e livelli
+
+func level(k: String) -> int:
+	return int(levels.get(k, 0))
+
+
+## Pagamento di un numero con livello (il 5 al livello 1 paga 5,5:1).
+func number_pay(k: String) -> float:
+	var base := 2.0 if (k == "1" and has_joker("coin")) else float(GameData.SEG[k]["m"])
+	return base + GameData.NUMBER_LEVEL * level(k)
+
+
+## Moltiplicatore del livello sul risultato di un bonus (+15% per livello).
+func bonus_level_mult(k: String) -> float:
+	return 1.0 + GameData.BONUS_LEVEL * level(k)
+
+
+func free_cons_slots() -> int:
+	return GameData.MAX_CONS - consumables.size()
+
+
+func add_consumable(id: String) -> bool:
+	if free_cons_slots() <= 0:
+		return false
+	consumables.append(id)
+	return true
+
+
+func cons_sell_value(id: String) -> int:
+	return GameData.cons(id)["p"] >> 1
+
+
+func sell_consumable(i: int) -> void:
+	if i < 0 or i >= consumables.size():
+		return
+	money += cons_sell_value(consumables[i])
+	consumables.remove_at(i)
+
+
+## Usa il consumabile nello slot i. Ritorna {"ok": bool, "msg": String}.
+func use_consumable(i: int) -> Dictionary:
+	if i < 0 or i >= consumables.size():
+		return {"ok": false, "msg": ""}
+	var c := GameData.cons(consumables[i])
+	var k: String = c["target"]
+	var nm := GameData.display_name(k)
+	if c["kind"] == "arcana":
+		if forced != "":
+			return {"ok": false, "msg": "C'è già un Arcano attivo: usa prima quello."}
+		if int(counts()[k]) <= 0:
+			return {"ok": false, "msg": "Sulla ruota non c'è nessuno spicchio %s." % nm}
+		forced = k
+		consumables.remove_at(i)
+		return {"ok": true, "msg": "%s: il prossimo giro si fermerà su %s!" % [c["n"], nm]}
+	levels[k] = level(k) + 1
+	consumables.remove_at(i)
+	return {"ok": true, "msg": "%s: %s sale al livello %d!" % [c["n"], nm, level(k)]}
 
 
 ## Ritorna un messaggio d'errore, oppure "" se la puntata è stata piazzata.
@@ -249,6 +327,7 @@ func to_dict() -> Dictionary:
 		"last": last, "chip": chip, "money": money, "jokers": jokers, "joker_slots": joker_slots,
 		"streak": streak, "slots": slots, "cnt": cnt, "boss": boss["id"] if boss != null else "", "ban": ban,
 		"reroll": reroll, "offer_jokers": oj, "offer_segs": offer_segs, "top": top,
+		"cons": consumables, "levels": levels, "forced": forced, "offer_cons": offer_cons, "boss_reward": boss_reward,
 	}
 
 
@@ -273,6 +352,11 @@ static func from_dict(d: Dictionary) -> GameState:
 	g.last = _ints(d.get("last", {}))
 	g.cnt = _ints(d.get("cnt", {}))
 	g.top = _ints(d.get("top", {}))
+	g.consumables = Array(d.get("cons", []))
+	g.levels = _ints(d.get("levels", {}))
+	g.forced = str(d.get("forced", ""))
+	g.offer_cons = Array(d.get("offer_cons", []))
+	g.boss_reward = str(d.get("boss_reward", ""))
 	for id in d.get("offer_jokers", []):
 		var j := GameData.joker(str(id))
 		if not j.is_empty():

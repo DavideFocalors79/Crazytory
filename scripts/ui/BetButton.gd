@@ -7,6 +7,7 @@ var tilt := -2.0
 var seg_icon: SegIcon
 var amount_label: Label
 var sub_label: Label
+var level_label: Label
 var badge: PanelContainer
 var badge_label: Label
 var content: VBoxContainer
@@ -56,11 +57,17 @@ func setup(k: String, index: int) -> BetButton:
 	badge.add_child(badge_label)
 	add_child(badge)
 
+	level_label = Style.label("", 12, Style.GOLD, true)
+	level_label.position = Vector2(7, 3)
+	level_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(level_label)
+
 	resized.connect(func() -> void: pivot_offset = size / 2.0)
 	return self
 
 
-func update_view(amount: int, sub: String, top_mult: int, on: bool, can_bet: bool) -> void:
+func update_view(amount: int, sub: String, top_mult: int, on: bool, can_bet: bool, level: int = 0) -> void:
+	level_label.text = "Lv.%d" % level if level > 0 else ""
 	amount_label.text = str(amount) if amount > 0 else ""
 	sub_label.text = sub
 	badge.visible = top_mult > 0

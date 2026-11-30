@@ -17,6 +17,7 @@ const MUTED := Color("#9fb3b5")
 const INK := Color("#2a1100")
 const COIN_RED := Color("#e8334a")
 const COIN_BLUE := Color("#2f6bff")
+const PURPLE := Color("#9b6bff")
 const GREEN := Color("#35c25f")
 const ORANGE := Color("#ff9a2e")
 const RED := Color("#fe5f55")
@@ -24,14 +25,20 @@ const RED := Color("#fe5f55")
 static var _fonts: Dictionary = {}
 
 
+## Font del gioco: Pixelify Sans per i testi, Rubik (solo cifre e × + % $ . : /) per i numeri.
+## Il font dei numeri è il principale e Pixelify il ripiego, così ogni lettera resta pixel.
 static func font(bold: bool = false) -> Font:
 	var weight := 700 if bold else 500
 	if not _fonts.has(weight):
-		var fv := FontVariation.new()
-		fv.base_font = load("res://fonts/PixelifySans.ttf")
 		var tag := TextServerManager.get_primary_interface().name_to_tag("wght")
-		fv.variation_opentype = {tag: weight}
-		_fonts[weight] = fv
+		var pixel := FontVariation.new()
+		pixel.base_font = load("res://fonts/PixelifySans.ttf")
+		pixel.variation_opentype = {tag: weight}
+		var nums := FontVariation.new()
+		nums.base_font = load("res://fonts/RubikNumbers.ttf")
+		nums.variation_opentype = {tag: 700 if bold else 600}
+		nums.fallbacks = [pixel]
+		_fonts[weight] = nums
 	return _fonts[weight]
 
 

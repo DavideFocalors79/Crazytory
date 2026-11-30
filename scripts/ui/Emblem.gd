@@ -14,6 +14,10 @@ const WHEEL_COLS := ["#ffd23f", "#29d3ff", "#ff7ad9", "#7dff6b", "#ff8a3d", "#a9
 
 
 static func tint(id: String) -> Color:
+	if id.begins_with("brisc_"):
+		return GameData.SUITS[id.get_slice("_", 2)]["col"].darkened(0.35)
+	if id.begins_with("arc_"):
+		return Color("#4b3a7a")
 	if TINTS.has(id):
 		return Color(TINTS[id])
 	if id.begins_with("seg_"):
@@ -87,6 +91,12 @@ static func _cw_arrow(ci: CanvasItem, c: Vector2, rad: float, a0: float, a1: flo
 # ---------------------------------------------------------------- disegno
 
 static func paint(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
+	if id.begins_with("brisc_"):
+		_briscola(ci, c, r, id.get_slice("_", 1), id.get_slice("_", 2))
+		return
+	if id.begins_with("arc_"):
+		_arcana(ci, c, r, id.substr(4))
+		return
 	if id.begins_with("seg_"):
 		var k := id.substr(4)
 		_disc(ci, c, r, GameData.SEG[k]["col"], 3.0)
@@ -223,3 +233,105 @@ static func _stake(ci: CanvasItem, c: Vector2, r: float, level: int) -> void:
 		ci.draw_line(p0, p1, Color.WHITE if level != 0 else Color("#8aa0a4"), maxf(r * 0.2, 2.0))
 	ci.draw_arc(c, r * 0.52, 0.0, TAU, 24, Style.LINE, 2.0)
 	ci.draw_circle(c, r * 0.4, col.lightened(0.15))
+
+
+# ---------------------------------------------------------------- carte di briscola e arcani
+
+static func _xpoly(ci: CanvasItem, c: Vector2, r: float, unit: Array, ang: float, fill: Color, outline: bool = true) -> void:
+	var pts := PackedVector2Array()
+	for p in unit:
+		pts.append(c + Vector2(p[0], p[1]).rotated(ang) * r)
+	ci.draw_colored_polygon(pts, fill)
+	if outline:
+		pts.append(pts[0])
+		ci.draw_polyline(pts, Style.LINE, 2.0)
+
+
+static func _paper(ci: CanvasItem, c: Vector2, r: float, dark: bool = false) -> void:
+	var rect := Rect2(c - Vector2(r * 0.95, r * 1.3), Vector2(r * 1.9, r * 2.6))
+	ci.draw_rect(rect, Color("#1b1630") if dark else Color("#f3e6c4"))
+	ci.draw_rect(rect, Style.LINE, false, 3.0)
+	ci.draw_rect(rect.grow(-4.0), Color("#d4a93c") if dark else Color("#c9b27a"), false, 1.5)
+
+
+static func _suit(ci: CanvasItem, suit: String, c: Vector2, r: float) -> void:
+	match suit:
+		"d":
+			_disc(ci, c, r, Color("#f2c14e"), 2.5)
+			ci.draw_arc(c, r * 0.64, 0.0, TAU, 28, Color("#b07d12"), 2.0)
+			_xpoly(ci, c, r * 0.4, [[0, -1], [0.29, -0.4], [0.95, -0.31], [0.47, 0.15], [0.59, 0.81], [0, 0.5], [-0.59, 0.81], [-0.47, 0.15], [-0.95, -0.31], [-0.29, -0.4]], 0.0, Color("#b07d12"), false)
+		"c":
+			var red := Color("#d9434f")
+			_xpoly(ci, c, r, [[-0.8, -0.75], [0.8, -0.75], [0.72, -0.2], [0.42, 0.2], [0.12, 0.34], [-0.12, 0.34], [-0.42, 0.2], [-0.72, -0.2]], 0.0, red)
+			_xpoly(ci, c, r, [[-0.1, 0.34], [0.1, 0.34], [0.12, 0.7], [-0.12, 0.7]], 0.0, red)
+			_xpoly(ci, c, r, [[-0.45, 0.7], [0.45, 0.7], [0.45, 0.95], [-0.45, 0.95]], 0.0, red)
+			ci.draw_line(c + Vector2(-0.55, -0.55) * r, c + Vector2(-0.45, -0.25) * r, Color(1, 1, 1, 0.55), 3.0)
+		"s":
+			_xpoly(ci, c, r, [[0, -1], [0.15, -0.82], [0.15, 0.38], [-0.15, 0.38], [-0.15, -0.82]], 0.6, Color("#dfe7ea"))
+			_xpoly(ci, c, r, [[-0.5, 0.38], [0.5, 0.38], [0.5, 0.55], [-0.5, 0.55]], 0.6, Color("#e0a82e"))
+			_xpoly(ci, c, r, [[-0.09, 0.55], [0.09, 0.55], [0.09, 0.88], [-0.09, 0.88]], 0.6, Color("#7a4a2a"))
+		"b":
+			_xpoly(ci, c, r, [[-0.2, -0.95], [0.2, -0.95], [0.3, -0.55], [0.15, 0.95], [-0.15, 0.95], [-0.3, -0.55]], -0.55, Color("#8a6a34"))
+			for p in [Vector2(-0.05, -0.55), Vector2(0.06, -0.1), Vector2(-0.04, 0.4)]:
+				ci.draw_circle(c + (p * r).rotated(-0.55), r * 0.07, Color("#4a3414"))
+
+
+static func _briscola(ci: CanvasItem, c: Vector2, r: float, rank: String, suit: String) -> void:
+	_paper(ci, c, r)
+	_suit(ci, suit, c + Vector2(0, r * 0.12), r * (0.66 if rank == "A" else 0.5))
+	if rank == "3":
+		for o in [Vector2(-0.46, -0.78), Vector2(0.46, -0.78)]:
+			_suit(ci, suit, c + o * r, r * 0.3)
+	var f := Style.font(true)
+	var px := int(r * 0.62)
+	ci.draw_string(f, c + Vector2(-r * 0.78, -r * 0.82), rank, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color("#3a2a10"))
+
+
+static func _arcana(ci: CanvasItem, c: Vector2, r: float, key: String) -> void:
+	_paper(ci, c, r, true)
+	var gold := Color("#e0b44a")
+	var num: String = GameData.cons("arc_" + key).get("num", "")
+	Style.draw_centered(ci, num, c + Vector2(0, -r * 1.05), int(r * 0.5), gold, 4)
+	var s := c + Vector2(0, r * 0.2)
+	var q := r * 0.8
+	match key:
+		"1":
+			_xpoly(ci, s, q, [[-0.08, -0.9], [0.08, -0.9], [0.08, 0.9], [-0.08, 0.9]], 0.7, Color("#e8e0ff"))
+			_xpoly(ci, s, q, [[-0.1, -0.9], [0.1, -0.9], [0.1, -0.6], [-0.1, -0.6]], 0.7, gold)
+			_xpoly(ci, s, q, [[-0.1, 0.6], [0.1, 0.6], [0.1, 0.9], [-0.1, 0.9]], 0.7, gold)
+			_xpoly(ci, s + Vector2(-q * 0.1, -q * 0.7), q * 0.45, [[0, -1], [0.3, -0.3], [1, 0], [0.3, 0.3], [0, 1], [-0.3, 0.3], [-1, 0], [-0.3, -0.3]], 0.0, Color("#ffd23f"), false)
+		"2":
+			_xpoly(ci, s, q, [[-0.7, -0.8], [0.7, -0.8], [0.7, 0.8], [-0.7, 0.8]], 0.0, Color("#6a4cc2"))
+			_xpoly(ci, s, q, [[-0.7, -0.8], [-0.55, -0.8], [-0.55, 0.8], [-0.7, 0.8]], 0.0, Color("#3d2a80"), false)
+			_xpoly(ci, s, q, [[-0.08, -0.5], [0.08, -0.5], [0.08, 0.5], [-0.08, 0.5]], 0.0, gold, false)
+			_xpoly(ci, s + Vector2(q * 0.05, -q * 0.15), q, [[-0.3, -0.08], [0.3, -0.08], [0.3, 0.08], [-0.3, 0.08]], 0.0, gold, false)
+		"5":
+			for bar in [[-0.75, 0.35], [-0.4, 0.5], [-0.05, 0.65]]:
+				_xpoly(ci, s, q, [[-bar[1], bar[0] - 0.09], [bar[1], bar[0] - 0.09], [bar[1], bar[0] + 0.09], [-bar[1], bar[0] + 0.09]], 0.0, gold)
+			_xpoly(ci, s, q, [[-0.1, -0.9], [0.1, -0.9], [0.1, 0.95], [-0.1, 0.95]], 0.0, gold)
+		"10":
+			_wedges(ci, s, q * 0.95, ["#e8334a", "#ffd23f", "#2f6bff", "#22b455", "#e8334a", "#ffd23f", "#2f6bff", "#22b455"])
+		"CF":
+			ci.draw_line(s + Vector2(0, -q * 0.85), s + Vector2(0, q * 0.8), gold, 4.0)
+			ci.draw_line(s + Vector2(-q * 0.9, -q * 0.5), s + Vector2(q * 0.9, -q * 0.5), gold, 4.0)
+			for sx in [-1.0, 1.0]:
+				ci.draw_line(s + Vector2(sx * q * 0.9, -q * 0.5), s + Vector2(sx * q * 0.6, q * 0.05), Color("#e8eef0"), 2.0)
+				ci.draw_line(s + Vector2(sx * q * 0.9, -q * 0.5), s + Vector2(sx * q * 1.2, q * 0.05), Color("#e8eef0"), 2.0)
+				_xpoly(ci, s + Vector2(sx * q * 0.9, q * 0.12), q, [[-0.4, 0], [0.4, 0], [0.3, 0.2], [-0.3, 0.2]], 0.0, gold)
+			_xpoly(ci, s + Vector2(0, q * 0.85), q, [[-0.4, 0], [0.4, 0], [0.4, 0.15], [-0.4, 0.15]], 0.0, gold, false)
+		"CH":
+			ci.draw_circle(s + Vector2(0, q * 0.05), q * 0.95, Color(1.0, 0.85, 0.3, 0.2))
+			ci.draw_arc(s + Vector2(0, -q * 0.75), q * 0.25, PI, TAU, 12, gold, 3.0)
+			_xpoly(ci, s, q, [[-0.35, -0.5], [0.35, -0.5], [0.5, -0.2], [-0.5, -0.2]], 0.0, Color("#5a4a30"))
+			_xpoly(ci, s, q, [[-0.4, -0.2], [0.4, -0.2], [0.4, 0.55], [-0.4, 0.55]], 0.0, Color("#ffe58a"))
+			_xpoly(ci, s, q, [[-0.5, 0.55], [0.5, 0.55], [0.5, 0.75], [-0.5, 0.75]], 0.0, Color("#5a4a30"))
+		"PA":
+			_xpoly(ci, s, q, [[-0.55, -0.55], [-0.55, -0.85], [-0.3, -0.85], [-0.3, -0.7], [-0.1, -0.7], [-0.1, -0.85], [0.1, -0.85], [0.1, -0.7], [0.3, -0.7], [0.3, -0.85], [0.55, -0.85], [0.55, -0.55], [0.45, 0.9], [-0.45, 0.9]], 0.0, Color("#9a8fb8"))
+			_xpoly(ci, s, q, [[0.15, -0.55], [-0.25, 0.05], [0.0, 0.05], [-0.2, 0.7], [0.3, -0.1], [0.05, -0.1], [0.3, -0.55]], 0.0, Color("#ffd23f"))
+		"CT":
+			for p in [[-0.75, -0.5], [0.0, -0.95], [0.75, -0.5]]:
+				_xpoly(ci, s, q, [[p[0] * 0.4, 0.2], [p[0], p[1]], [p[0] * 0.4 + 0.45, 0.2]], 0.0, Color("#e8334a") if p[0] != 0.0 else Color("#2f6bff"))
+				ci.draw_circle(s + Vector2(p[0], p[1]) * q, q * 0.13, gold)
+			_xpoly(ci, s, q, [[-0.55, 0.15], [0.55, 0.15], [0.45, 0.45], [-0.45, 0.45]], 0.0, Color("#2f6bff"))
+		_:
+			_disc(ci, s, q * 0.6, gold)

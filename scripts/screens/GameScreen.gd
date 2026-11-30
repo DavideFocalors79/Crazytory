@@ -5,6 +5,8 @@ extends Control
 signal exit_menu
 signal play_again(wheel_id: String, stake: int)
 
+const CARD_SIZE := Vector2(76, 104)
+
 var pending: GameState
 var gs: GameState
 var busy := false
@@ -17,6 +19,15 @@ var round_label: Label
 var score_label: Label
 var stake_view: EmblemView
 var menu_button: PixelButton
+var levels_button: PixelButton
+var forced_banner: PanelContainer
+var forced_holder: HBoxContainer
+var forced_label: Label
+var cons_title: Label
+var cons_box: HFlowContainer
+var cons_holder: MarginContainer
+var _cons_sig := ""
+var _forced_sig := "?"
 var bar: GradientBar
 var boss_label: Label
 var top_row: HFlowContainer
@@ -51,9 +62,10 @@ func _build_ui() -> void:
 	shaker = Control.new()
 	shaker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shaker)
-	var scroll := ScrollContainer.new()
+	var scroll := FlickScroll.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 14
 	shaker.add_child(scroll)
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -77,6 +89,12 @@ func _build_ui() -> void:
 	})
 	menu_button.pressed.connect(_pause)
 	top.add_child(menu_button)
+	levels_button = PixelButton.make("Ruota", {
+		"bg": Style.PURPLE, "shadow_col": Style.PURPLE.darkened(0.45), "depth": 4, "font_px": 16,
+		"custom_minimum_size": Vector2(86, 40),
+	})
+	levels_button.pressed.connect(_show_levels)
+	top.add_child(levels_button)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
@@ -122,6 +140,17 @@ func _build_ui() -> void:
 	log_label.custom_minimum_size.y = 44
 	log_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	column.add_child(log_label)
+
+	# stato dell'Arcano attivo: carta con bagliore + "Prossimo giro: X"
+	forced_banner = PanelContainer.new()
+	forced_banner.visible = false
+	forced_banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	forced_banner.add_theme_stylebox_override("panel", Style.box(Color("#2b2040"), Style.GOLD, 4, 12, 3, Style.SHADOW, 12, 8))
+	forced_holder = HBoxContainer.new()
+	forced_holder.add_theme_constant_override("separation", 12)
+	forced_banner.add_child(forced_holder)
+	forced_label = Style.label("", 20, Style.GOLD, true)
+	column.add_child(forced_banner)
 
 	var chips := HBoxContainer.new()
 	chips.add_theme_constant_override("separation", 6)
@@ -181,6 +210,13 @@ func _build_ui() -> void:
 	jokers_box.add_theme_constant_override("h_separation", 8)
 	jokers_box.add_theme_constant_override("v_separation", 12)
 	jb.add_child(jokers_box)
+
+	cons_title = Style.section("Consumabili")
+	column.add_child(cons_title)
+	cons_holder = MarginContainer.new()
+	cons_holder.add_theme_constant_override("margin_top", 6)
+	cons_holder.add_theme_constant_override("margin_bottom", 10)
+	column.add_child(cons_holder)
 
 
 # ---------------------------------------------------------------- flusso
@@ -292,12 +328,25 @@ func _spin() -> void:
 
 	var n := gs.slots.size()
 	var i := randi() % n
+	# Arcano attivo: la ruota si ferma davvero su uno spicchio del tipo scelto
+	var rigged := false
+	if gs.forced != "":
+		var cands: Array = []
+		for j in n:
+			if gs.slots[j] == gs.forced:
+				cands.append(j)
+		if not cands.is_empty():
+			i = cands.pick_random()
+			rigged = true
+		gs.forced = ""
+	wheel.glow = rigged
 	var a := 360.0 / n
 	var ctr := (i + 0.5) * a + (randf() - 0.5) * a * 0.7
 	cur = cur - fposmod(cur, 360.0) + 360.0 * 6.0 + (360.0 - ctr)
 	wheel.spin_to(cur)
-	_msg("Si gira…")
+	_msg("Il tarocco guida la ruota…" if rigged else "Si gira…")
 	await Style.sleep(self, 4.2)
+	wheel.glow = false
 	await _resolve(gs.slots[i])
 	busy = false
 	gs.roll_top()
@@ -323,14 +372,15 @@ func _resolve(k: String) -> void:
 	gs.streak += 1
 	var jm := gs.win_bonus()
 	var m: float
+	var lvl := gs.level(k)
 	if GameData.is_bonus(k):
-		m = await _play_bonus(k)
+		m = await _play_bonus(k) * gs.bonus_level_mult(k)
 		if gs.has_joker("fan"):
 			m *= 2.0
 		if gs.boss != null and gs.boss["id"] == "half":
 			m /= 2.0
 	else:
-		m = 2.0 if (k == "1" and gs.has_joker("coin")) else float(s["m"])
+		m = gs.number_pay(k)
 		if gs.boss != null and gs.boss["id"] == "nonum":
 			m = maxf(1.0, m - 1.0)
 		if gs.has_joker("lucky") and randf() < 0.2:
@@ -343,7 +393,8 @@ func _resolve(k: String) -> void:
 	gs.pts += win
 	if gs.has_joker("tip"):
 		gs.money += 1
-	_msg("%s: %d × %s%s = +%d punti%s" % [nm, st, Style.fmt(m), (" × %.2f" % jm) if jm > 1.0 else "", win, (" · perso %d" % lost) if lost > 0 else ""])
+	var lvl_txt := " Liv.%d" % lvl if lvl > 0 else ""
+	_msg("%s%s: %d × %s%s = +%d punti%s" % [nm, lvl_txt, st, Style.fmt(m), (" × %.2f" % jm) if jm > 1.0 else "", win, (" · perso %d" % lost) if lost > 0 else ""])
 	gs.clear_bets()
 	_render()
 	_fx(win)
@@ -393,6 +444,8 @@ func _round_won() -> void:
 	gs.money += total
 	gs.reroll = 0
 	gs.roll_offers()
+	# dopo un boss si può scegliere un consumabile in regalo nel negozio
+	gs.boss_reward = gs.random_consumable() if gs.b % 3 == 2 else ""
 	gs.phase = "shop"
 	SaveData.save_run(gs)
 	await _shop_then_next()
@@ -437,6 +490,32 @@ func _end_screen(title: String, text: String, won: bool) -> void:
 	menu.pressed.connect(func() -> void: exit_menu.emit())
 	v.add_child(menu)
 	overlay.show_content(v)
+
+
+func _show_levels() -> void:
+	if busy or overlay.visible:
+		return
+	overlay.show_content(ConsUI.levels_panel(gs, overlay.close))
+
+
+func _use_cons(i: int) -> void:
+	if busy:
+		return
+	var r := gs.use_consumable(i)
+	if r["msg"] != "":
+		_msg(r["msg"])
+	if r["ok"]:
+		confetti.burst(Vector2(size.x / 2.0, size.y * 0.6), 30)
+		SaveData.save_run(gs)
+	_render()
+
+
+func _sell_cons(i: int) -> void:
+	if busy:
+		return
+	gs.sell_consumable(i)
+	SaveData.save_run(gs)
+	_render()
 
 
 func _pause() -> void:
@@ -520,15 +599,18 @@ func _render() -> void:
 		b.apply()
 
 	for k in GameData.KEYS:
-		var s: Dictionary = GameData.SEG[k]
-		var mult: int = 2 if (k == "1" and gs.has_joker("coin")) else int(s.get("m", 0))
-		var sub := "bonus" if GameData.is_bonus(k) else "%d:1" % mult
+		var sub := "bonus" if GameData.is_bonus(k) else "%s:1" % Style.fmt(gs.number_pay(k))
+		if GameData.is_bonus(k) and gs.level(k) > 0:
+			sub = "bonus ×%s" % Style.fmt(gs.bonus_level_mult(k))
 		sub += " · %d%%" % roundi(float(c[k]) / n * 100.0)
 		var bb: BetButton = bet_buttons[k]
-		bb.update_view(int(gs.bets.get(k, 0)), sub, int(gs.top.get(k, 0)), gs.bets.has(k), not busy and gs.ban != k and c[k] > 0)
+		bb.update_view(int(gs.bets.get(k, 0)), sub, int(gs.top.get(k, 0)), gs.bets.has(k), not busy and gs.ban != k and c[k] > 0, gs.level(k))
 
 	spin_button.set_enabled(not busy and gs.tot() > 0)
 	spin_button.text = "Gira · punti %d" % gs.tot() if gs.tot() > 0 else "Punta sulle caselle"
+	levels_button.set_enabled(not busy)
+	_render_forced()
+	_render_consumables()
 
 	jokers_title.text = "Jolly %d/%d" % [gs.jokers.size(), gs.joker_slots]
 	if gs.boss != null:
@@ -545,7 +627,43 @@ func _render() -> void:
 		if gs.jokers.is_empty():
 			jokers_box.add_child(Style.label("Nessuno: li compri nel negozio.", 15, Style.MUTED))
 		for i in gs.jokers.size():
-			var card := Card.make(GameData.joker_card(GameData.joker(gs.jokers[i])), Vector2(76, 104))
+			var card := Card.make(GameData.joker_card(GameData.joker(gs.jokers[i])), CARD_SIZE)
 			card.wobble = true
 			card.phase = i * 1.7
 			jokers_box.add_child(card)
+
+
+## Banner "Prossimo giro: X" con la carta dell'Arcano che brilla.
+func _render_forced() -> void:
+	# durante il giro l'arcano è già stato consumato ma la ruota brilla ancora: il banner sparisce
+	var sig := gs.forced
+	if sig == _forced_sig:
+		return
+	_forced_sig = sig
+	for ch in forced_holder.get_children():
+		forced_holder.remove_child(ch)
+		ch.queue_free()
+	forced_banner.visible = sig != ""
+	if sig == "":
+		return
+	var data := GameData.cons_card("arc_" + sig)
+	var card := Card.make(data, Vector2(54, 76))
+	card.interactive = false
+	card.glow = true
+	forced_holder.add_child(card)
+	var lab := Style.label("Prossimo giro: %s" % GameData.display_name(sig), 20, Style.GOLD, true)
+	lab.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	forced_holder.add_child(lab)
+
+
+func _render_consumables() -> void:
+	cons_title.text = "Consumabili %d/%d" % [gs.consumables.size(), GameData.MAX_CONS]
+	var sig := ",".join(gs.consumables) + "|" + ",".join(gs.levels.keys().map(func(k: String) -> String: return "%s%d" % [k, gs.levels[k]]))
+	if sig != _cons_sig:
+		_cons_sig = sig
+		for ch in cons_holder.get_children():
+			cons_holder.remove_child(ch)
+			ch.queue_free()
+		cons_box = ConsUI.slots(gs, CARD_SIZE, not busy, _use_cons, _sell_cons)
+		cons_holder.add_child(cons_box)
+	ConsUI.set_usable(cons_box, not busy)

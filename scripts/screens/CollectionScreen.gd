@@ -30,8 +30,8 @@ func _ready() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 10)
 	col.add_child(tabs)
-	for i in 2:
-		var b := Style.big(["Jolly", "Potenziamenti"][i], Style.PANEL, 18, 46)
+	for i in 3:
+		var b := Style.big(["Jolly", "Potenz.", "Carte"][i], Style.PANEL, 18, 46)
 		b.pressed.connect(_set_tab.bind(i))
 		tabs.add_child(b)
 		tab_buttons.append(b)
@@ -40,9 +40,10 @@ func _ready() -> void:
 	count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(count_label)
 
-	var scroll := ScrollContainer.new()
+	var scroll := FlickScroll.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 14
 	col.add_child(scroll)
 	var sm := MarginContainer.new()
 	sm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -78,11 +79,15 @@ func _set_tab(i: int) -> void:
 		for j in GameData.JOKERS:
 			cards.append(GameData.joker_card(j))
 		count_label.text = "%d jolly" % cards.size()
-	else:
+	elif i == 1:
 		for u in GameData.UPGRADES:
 			cards.append(GameData.upgrade_card(u))
 		for k in GameData.KEYS:
 			cards.append(GameData.seg_card(k))
 		count_label.text = "%d potenziamenti" % cards.size()
+	else:
+		for c in GameData.CONSUMABLES:
+			cards.append(GameData.cons_card(c["id"]))
+		count_label.text = "%d consumabili: carte di briscola e arcani" % cards.size()
 	for c in cards:
 		grid.add_child(CardSlot.make(c, {"caption": c["name"]}))

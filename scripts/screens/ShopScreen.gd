@@ -8,6 +8,7 @@ var gs: GameState
 var column: VBoxContainer
 var scroll: ScrollContainer
 var picker: Control
+var note := ""
 
 
 func _init() -> void:
@@ -16,9 +17,10 @@ func _init() -> void:
 	dim.color = Color("#0a121499")
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
-	scroll = ScrollContainer.new()
+	scroll = FlickScroll.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 14
 	add_child(scroll)
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -87,6 +89,47 @@ func _build() -> void:
 	reroll.set_enabled(gs.money >= rr)
 	reroll.pressed.connect(_reroll)
 	bar.add_child(reroll)
+	var lv_btn := Style.big("Ruota", Style.PURPLE, 18, 62)
+	lv_btn.pressed.connect(_show_levels)
+	bar.add_child(lv_btn)
+
+	if note != "":
+		var nl := Style.wrapped(note, 16, Style.GOLD, true)
+		column.add_child(nl)
+
+	# consumabili: premio del boss, offerte e quelli che possiedi
+	if gs.boss_reward != "":
+		column.add_child(Style.section("Premio del boss: scegli di prenderlo"))
+		var bp := _panel()
+		column.add_child(bp[0])
+		var rd := GameData.cons_card(gs.boss_reward, gs.levels)
+		var free := gs.free_cons_slots() > 0
+		bp[1].add_child(CardSlot.make(rd, {
+			"price": 0, "caption": rd["name"],
+			"action": "Prendi" if free else "Slot pieni", "color": Style.GREEN, "enabled": free, "cb": _take_reward,
+		}))
+	column.add_child(Style.section("Consumabili in vendita · %d/%d" % [gs.consumables.size(), GameData.MAX_CONS]))
+	var cp := _panel()
+	column.add_child(cp[0])
+	if gs.offer_cons.is_empty():
+		cp[1].add_child(Style.label("Esaurito", 18, Style.MUTED))
+	for id in gs.offer_cons:
+		var cd := GameData.cons_card(id, gs.levels)
+		var price := gs.price(GameData.cons(id)["p"])
+		var can := gs.money >= price and gs.free_cons_slots() > 0
+		cp[1].add_child(CardSlot.make(cd, {
+			"price": price, "affordable": gs.money >= price, "caption": cd["name"],
+			"action": "Compra" if can else ("Slot pieni" if gs.money >= price else "Troppo caro"),
+			"color": Style.GREEN, "enabled": can, "cb": _buy_cons.bind(id),
+		}))
+	if not gs.consumables.is_empty():
+		column.add_child(Style.section("I tuoi consumabili"))
+		var mp := _panel()
+		column.add_child(mp[0])
+		var mine_box := ConsUI.slots(gs, Vector2(104, 140), true, _use_cons, _sell_cons)
+		mine_box.custom_minimum_size.x = 440
+		mine_box.alignment = FlowContainer.ALIGNMENT_CENTER
+		mp[1].add_child(mine_box)
 
 	# jolly in vendita
 	column.add_child(Style.section("Jolly in vendita · %d/%d" % [gs.jokers.size(), gs.joker_slots]))
@@ -164,6 +207,51 @@ func _build() -> void:
 
 func _redo() -> void:
 	_build.call_deferred()
+
+
+func _buy_cons(id: String) -> void:
+	var price := gs.price(GameData.cons(id)["p"])
+	if gs.money < price or gs.free_cons_slots() <= 0:
+		return
+	gs.money -= price
+	gs.add_consumable(id)
+	gs.offer_cons.erase(id)
+	note = ""
+	_redo()
+
+
+func _take_reward() -> void:
+	if gs.free_cons_slots() <= 0 or gs.boss_reward == "":
+		return
+	gs.add_consumable(gs.boss_reward)
+	gs.boss_reward = ""
+	note = ""
+	_redo()
+
+
+func _use_cons(i: int) -> void:
+	var r := gs.use_consumable(i)
+	note = r["msg"]
+	if Card.current != null and is_instance_valid(Card.current):
+		Card.current.set_selected(false)
+	_redo()
+
+
+func _sell_cons(i: int) -> void:
+	gs.sell_consumable(i)
+	note = ""
+	if Card.current != null and is_instance_valid(Card.current):
+		Card.current.set_selected(false)
+	_redo()
+
+
+func _show_levels() -> void:
+	if picker != null:
+		return
+	var o := Overlay.new()
+	picker = o
+	add_child(o)
+	o.show_content(ConsUI.levels_panel(gs, _redo))
 
 
 func _buy(id: String) -> void:

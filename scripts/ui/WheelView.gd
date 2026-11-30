@@ -6,6 +6,12 @@ const SIZE := 340.0
 
 var disc: Disc
 var pointer: Pointer
+var glow := false:
+	set(v):
+		glow = v
+		set_process(v)
+		queue_redraw()
+var _t := 0.0
 
 
 class Disc extends Control:
@@ -53,14 +59,24 @@ func _init() -> void:
 	pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(pointer)
 	resized.connect(func() -> void: disc.pivot_offset = size / 2.0)
+	set_process(false)
 
 
 func _draw() -> void:
 	var c := size / 2.0
 	var r := size.x / 2.0
+	if glow:
+		var pulse := 0.5 + 0.5 * sin(_t * 5.0)
+		for i in 4:
+			draw_circle(c, r + 12.0 + i * 7.0 * (0.7 + 0.3 * pulse), Color(1.0, 0.82, 0.3, 0.2 - i * 0.04))
 	draw_circle(c + Vector2(0, 8), r + 9.0, Style.SHADOW)
 	draw_circle(c, r + 9.0, Style.GOLD)
 	draw_circle(c, r + 5.0, Style.LINE)
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	queue_redraw()
 
 
 func set_slots(s: Array) -> void:

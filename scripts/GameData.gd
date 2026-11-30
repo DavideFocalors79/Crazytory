@@ -72,13 +72,13 @@ const WHEELS := [
 	{"id": "normal", "n": "Ruota normale", "d": "La ruota classica di Crazytory: 54 spicchi e nessuna modifica alle regole."},
 	{
 		"id": "hunt", "n": "Ruota della caccia",
-		"d": "Tutti i 10 diventano Cash Hunt, mentre gli altri bonus diventano 1.",
-		"cnt": {"1": 28, "2": 13, "5": 7, "10": 0, "CF": 0, "PA": 0, "CH": 6, "CT": 0},
+		"d": "54 spicchi: 24 × 1, 13 × 2, 7 × 5, 4 × 10 e 6 Cash Hunt. Nessun altro bonus.",
+		"cnt": {"1": 24, "2": 13, "5": 7, "10": 4, "CF": 0, "PA": 0, "CH": 6, "CT": 0},
 	},
 	{
 		"id": "flip", "n": "Ruota delle monete",
-		"d": "Tutti i 5 e i 10 diventano Coin Flip. Tutto il resto diventa 1.",
-		"cnt": {"1": 39, "2": 0, "5": 0, "10": 0, "CF": 15, "PA": 0, "CH": 0, "CT": 0},
+		"d": "54 spicchi: 15 × 1, 13 × 2, 7 × 5, 4 × 10 e 15 Coin Flip. Nessun altro bonus.",
+		"cnt": {"1": 15, "2": 13, "5": 7, "10": 4, "CF": 15, "PA": 0, "CH": 0, "CT": 0},
 	},
 ]
 
@@ -126,6 +126,77 @@ static func wheel(id: String) -> Dictionary:
 		if w["id"] == id:
 			return w
 	return WHEELS[0]
+
+
+# ---------------------------------------------------------------- consumabili
+
+const MAX_CONS := 3
+const BONUS_LEVEL := 0.15  # +15% al moltiplicatore finale del bonus per livello
+const NUMBER_LEVEL := 0.5  # +0,5 al pagamento del numero per livello
+
+const SUITS := {
+	"d": {"n": "Denari", "col": Color("#e0a82e")},
+	"c": {"n": "Coppe", "col": Color("#d9434f")},
+	"s": {"n": "Spade", "col": Color("#3b6fc9")},
+	"b": {"n": "Bastoni", "col": Color("#4a9a4e")},
+}
+
+# kind: ace / three = carte di briscola (potenziano un segmento), arcana = forza il prossimo giro
+const CONSUMABLES := [
+	{"id": "ace_d", "kind": "ace", "suit": "d", "n": "Asso di Denari", "target": "CF", "p": 6},
+	{"id": "ace_c", "kind": "ace", "suit": "c", "n": "Asso di Coppe", "target": "CH", "p": 6},
+	{"id": "ace_s", "kind": "ace", "suit": "s", "n": "Asso di Spade", "target": "PA", "p": 6},
+	{"id": "ace_b", "kind": "ace", "suit": "b", "n": "Asso di Bastoni", "target": "CT", "p": 6},
+	{"id": "three_d", "kind": "three", "suit": "d", "n": "Tre di Denari", "target": "1", "p": 4},
+	{"id": "three_c", "kind": "three", "suit": "c", "n": "Tre di Coppe", "target": "2", "p": 4},
+	{"id": "three_s", "kind": "three", "suit": "s", "n": "Tre di Spade", "target": "5", "p": 4},
+	{"id": "three_b", "kind": "three", "suit": "b", "n": "Tre di Bastoni", "target": "10", "p": 4},
+	{"id": "arc_1", "kind": "arcana", "n": "Il Bagatto", "num": "I", "target": "1", "p": 3},
+	{"id": "arc_2", "kind": "arcana", "n": "La Papessa", "num": "II", "target": "2", "p": 3},
+	{"id": "arc_5", "kind": "arcana", "n": "Il Papa", "num": "V", "target": "5", "p": 4},
+	{"id": "arc_10", "kind": "arcana", "n": "La Ruota della Fortuna", "num": "X", "target": "10", "p": 5},
+	{"id": "arc_CF", "kind": "arcana", "n": "La Giustizia", "num": "XI", "target": "CF", "p": 5},
+	{"id": "arc_CH", "kind": "arcana", "n": "L'Eremita", "num": "IX", "target": "CH", "p": 6},
+	{"id": "arc_PA", "kind": "arcana", "n": "La Torre", "num": "XVI", "target": "PA", "p": 6},
+	{"id": "arc_CT", "kind": "arcana", "n": "Il Matto", "num": "0", "target": "CT", "p": 8},
+]
+
+
+static func cons(id: String) -> Dictionary:
+	for c in CONSUMABLES:
+		if c["id"] == id:
+			return c
+	return {}
+
+
+static func cons_card(id: String, levels: Dictionary = {}) -> Dictionary:
+	var c := cons(id)
+	if c.is_empty():
+		return {}
+	var k: String = c["target"]
+	var tn := display_name(k)
+	var lvl := int(levels.get(k, 0))
+	var desc := ""
+	var tag := ""
+	var tag_col: Color = Color("#a98bff")
+	var emblem := ""
+	match c["kind"]:
+		"ace":
+			desc = "Alza di 1 il livello di %s: +15%% al moltiplicatore finale del bonus per livello. Livello attuale: %d." % [tn, lvl]
+			tag = "Briscola"
+			tag_col = SUITS[c["suit"]]["col"]
+			emblem = "brisc_A_" + c["suit"]
+		"three":
+			var base: int = SEG[k]["m"]
+			desc = "Alza di 1 il livello del %s: +0,5 al pagamento per livello (ora %s:1). Livello attuale: %d." % [tn, Style.fmt(base + NUMBER_LEVEL * lvl), lvl]
+			tag = "Briscola"
+			tag_col = SUITS[c["suit"]]["col"]
+			emblem = "brisc_3_" + c["suit"]
+		_:
+			desc = "Il prossimo giro della ruota si ferma su %s. Il Top Slot e le puntate restano indipendenti. Ne vale uno alla volta." % tn
+			tag = "Arcano"
+			emblem = "arc_" + k
+	return {"emblem": emblem, "name": c["n"], "desc": desc, "tag": tag, "tag_col": tag_col, "tint": Emblem.tint(emblem), "num": c.get("num", "")}
 
 
 static func joker(id: String) -> Dictionary:
