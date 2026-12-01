@@ -174,7 +174,9 @@ func _process(_delta: float) -> void:
 		active = false
 		error.emit("PeerJS non raggiungibile. Controlla Internet e riprova.")
 		return
-	var raw: String = JavaScriptBridge.eval("JSON.stringify(crazyP2P ? crazyP2P.poll() : [])")
+	# poll() restituisce già un array JSON serializzato. Non applicare un
+	# secondo JSON.stringify, altrimenti Godot riceve una String anziché un Array.
+	var raw: String = JavaScriptBridge.eval("crazyP2P ? crazyP2P.poll() : '[]'")
 	var events = JSON.parse_string(raw)
 	if events == null or not events is Array:
 		return
