@@ -35,8 +35,19 @@ func _init(slice_slots: Array = [], seals: Dictionary = {}, apply_name: String =
 
 
 func _on_wheel_input(event: InputEvent) -> void:
-	if not event is InputEventMouseButton or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
+	if event is InputEventScreenDrag:
+		accept_event()
 		return
+	var is_touch := event is InputEventScreenTouch
+	var is_mouse := event is InputEventMouseButton
+	if not is_touch and not is_mouse:
+		return
+	if event.pressed == false:
+		accept_event()
+		return
+	if is_mouse and event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	accept_event()
 	var p: Vector2 = event.position - wheel.size / 2.0
 	if p.length() > wheel.size.x / 2.0 + 2.0:
 		return
