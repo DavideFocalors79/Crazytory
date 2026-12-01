@@ -28,6 +28,15 @@ var cons_box: HFlowContainer
 var cons_holder: MarginContainer
 var _cons_sig := ""
 var _forced_sig := "?"
+var multiplayer_snapshot: Dictionary = {}
+var mp_active := false
+var mp_mode := ""
+var mp_lives := 3
+var pvp_result: Dictionary = {}
+var pvp_waiting := false
+var coop_boss_waiting := false
+var coop_boss_completed := false
+var coop_result: Dictionary = {}
 var bar: GradientBar
 var boss_label: Label
 var top_row: HFlowContainer
@@ -225,6 +234,13 @@ func _build_ui() -> void:
 
 func begin(state: GameState) -> void:
 	gs = state
+	mp_active = not multiplayer_snapshot.is_empty() and Multiplayer.active
+	mp_mode = str(multiplayer_snapshot.get("mode", ""))
+	mp_lives = 3
+	Multiplayer.pvp_round_resolved.connect(_on_pvp_round)
+	Multiplayer.coop_boss_open.connect(_on_coop_boss_open)
+	Multiplayer.coop_boss_complete.connect(_on_coop_boss_complete)
+	Multiplayer.match_finished.connect(_on_match_finished)
 	stake_view.set_id("stake_%d" % gs.stake)
 	if gs.phase == "shop":
 		_after_blind_started(false)
@@ -287,8 +303,59 @@ func _after_blind_started(intro: bool = true) -> void:
 	overlay.close()
 	_msg("Boss: " + gs.boss["t"] if gs.boss != null else "Scegli dove puntare e quanto.")
 	_render()
-	if intro:
+	if _is_coop_boss():
+		_wait_for_coop_boss()
+	elif intro:
 		_show_intro()
+
+
+func _is_coop_boss() -> bool:
+	return mp_active and mp_mode == "coop" and gs.b % 3 == 2
+
+
+func _is_pvp_boss() -> bool:
+	return mp_active and mp_mode == "pvp" and gs.b % 3 == 2
+
+
+func _wait_for_coop_boss() -> void:
+	coop_boss_waiting = true
+	coop_boss_completed = false
+	busy = true
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.add_child(Style.title("Boss Co-op"))
+	v.add_child(Style.wrapped("In attesa che tutti i giocatori raggiungano il boss.", 17))
+	v.add_child(Style.wrapped("Obiettivo condiviso: %d punti" % (gs.target() * 10), 20, Style.GOLD, true))
+	overlay.show_content(v)
+	Multiplayer.send_at_boss(gs.b)
+
+
+func _on_coop_boss_open(data: Dictionary) -> void:
+	if not _is_coop_boss() or int(data.get("round", -1)) != gs.b:
+		return
+	coop_boss_waiting = false
+	busy = false
+	overlay.close()
+	_msg("Boss aperto! Danno condiviso ×10.")
+
+
+func _on_coop_boss_complete(data: Dictionary) -> void:
+	if not _is_coop_boss() or int(data.get("round", -1)) != gs.b:
+		return
+	coop_boss_completed = true
+	coop_result = data
+	busy = false
+	overlay.close()
+	await _round_won()
+
+
+func _on_pvp_round(data: Dictionary) -> void:
+	pvp_result = data
+	pvp_waiting = false
+
+
+func _on_match_finished(data: Dictionary) -> void:
+	_end_screen("Partita conclusa", "Vince %s!" % Multiplayer.players.get(str(data.get("winner", "")), {}).get("name", "il tuo avversario"), false)
 
 
 func _show_intro() -> void:
@@ -702,6 +769,8 @@ func _track_win(k: String, win: int) -> void:
 	gs.round_win_types[k] = 1
 	gs.run_win_types[k] = 1
 	gs.round_last_win_bonus = GameData.is_bonus(k)
+	if _is_coop_boss() and win > 0:
+		Multiplayer.send_boss_damage(win, gs.b, gs.target() * 10)
 	if GameData.is_bonus(k):
 		gs.numeric_win_streak = 0
 		gs.round_bonus_types[k] = 1
@@ -767,6 +836,19 @@ func _track_win(k: String, win: int) -> void:
 
 func _after() -> void:
 	_render()
+	if _is_coop_boss():
+		if not coop_boss_completed:
+			SaveData.save_run(gs)
+			return
+		await _round_won()
+		return
+	if _is_pvp_boss():
+		# Il boss PvP sostituisce il target: si giocano al massimo tutti i 500 chip.
+		if gs.chips > 0:
+			SaveData.save_run(gs)
+			return
+		await _finish_pvp_boss()
+		return
 	if gs.pending_free_repeats > 0:
 		gs.pending_free_repeats -= 1
 		gs.bets = gs.last.duplicate()
@@ -850,6 +932,31 @@ func _round_won() -> void:
 		_consume_unlock_notices()
 	SaveData.save_run(gs)
 	await _shop_then_next()
+
+
+func _finish_pvp_boss() -> void:
+	pvp_waiting = true
+	pvp_result = {}
+	Multiplayer.send_round_finished(gs.pts, gs.chips, mp_lives, gs.b, {"target": gs.target()})
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.add_child(Style.title("Duello boss"))
+	v.add_child(Style.wrapped("Hai fatto %d punti con i tuoi 500 chip. Attendi l'altro giocatore…" % gs.pts, 17))
+	overlay.show_content(v)
+	while pvp_waiting:
+		await get_tree().process_frame
+	overlay.close()
+	var pp: Dictionary = pvp_result.get("players", {})
+	var mine: Dictionary = pp.get(Multiplayer.own_id, {"lives": mp_lives})
+	mp_lives = int(mine.get("lives", mp_lives))
+	if mp_lives <= 0:
+		_end_screen("Sconfitta PvP", "Hai perso tutte e 3 le vite.", false)
+		return
+	var duel_text := "Pareggio: nessuna vita persa."
+	if bool(pvp_result.get("tie", false)) == false:
+		duel_text = "Hai vinto il duello!" if str(pvp_result.get("winner", "")) == Multiplayer.own_id else "Hai perso il duello: ti resta %d❤." % mp_lives
+	_msg(duel_text)
+	await _round_won()
 
 
 func _offer_endless() -> bool:
@@ -1101,6 +1208,14 @@ func _render() -> void:
 	score_label.text = "%d punti" % gs.pts
 	bar.animate_to(float(gs.pts) / target)
 	stats_label.text = "%d chip · $%d" % [left, gs.money]
+	if mp_active:
+		if mp_mode == "pvp":
+			stats_label.text += " · %d❤" % mp_lives
+		elif _is_coop_boss():
+			var shared := 0
+			for id in Multiplayer.players:
+				shared = maxi(shared, int(Multiplayer.players[id].get("boss_total", 0)))
+			stats_label.text += " · Boss %d/%d" % [shared, gs.target() * 10]
 	menu_button.set_enabled(not busy)
 
 	for ch in top_row.get_children():

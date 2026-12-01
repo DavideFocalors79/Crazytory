@@ -6,6 +6,7 @@ signal play
 signal resume
 signal collection
 signal settings
+signal open_multiplayer
 signal quit
 
 
@@ -62,6 +63,9 @@ func _ready() -> void:
 	var settings_btn := Style.big("Impostazioni", Style.PANEL, 18, 48)
 	settings_btn.pressed.connect(func() -> void: settings.emit())
 	col.add_child(settings_btn)
+	var mp_btn := Style.big("Multiplayer", Style.PURPLE, 18, 48)
+	mp_btn.pressed.connect(func() -> void: open_multiplayer.emit())
+	col.add_child(mp_btn)
 
 	var ver := Style.label("Crazytory · prototipo", 13, Style.MUTED)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

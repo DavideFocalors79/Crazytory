@@ -121,6 +121,7 @@ func _make_menu() -> Control:
 	m.resume.connect(_resume)
 	m.collection.connect(func() -> void: go(_make_collection))
 	m.settings.connect(func() -> void: go(_make_settings))
+	m.open_multiplayer.connect(func() -> void: go(_make_multiplayer))
 	m.quit.connect(func() -> void: get_tree().quit())
 	return m
 
@@ -142,6 +143,29 @@ func _make_settings() -> Control:
 	var s := SettingsScreen.new()
 	s.back.connect(func() -> void: go(_make_menu))
 	return s
+
+
+func _make_multiplayer() -> Control:
+	var s := MultiplayerScreen.new()
+	s.back.connect(func() -> void: go(_make_menu))
+	s.start_game.connect(_start_multiplayer_game)
+	return s
+
+
+func _start_multiplayer_game(snapshot: Dictionary) -> void:
+	var players: Dictionary = snapshot["players"]
+	var self_data: Dictionary = players.get(Multiplayer.own_id, {})
+	var wheel_id := str(self_data.get("wheel", Multiplayer._saved_wheel()))
+	var gs := GameState.new()
+	gs.new_run(wheel_id, int(snapshot["difficulty"]))
+	var g := GameScreen.new()
+	g.pending = gs
+	g.multiplayer_snapshot = snapshot
+	g.exit_menu.connect(func() -> void:
+		Multiplayer.leave()
+		go(_make_menu))
+	g.play_again.connect(_start_run)
+	go(func() -> Control: return g)
 
 
 func _start_run(wheel_id: String, stake: int) -> void:
