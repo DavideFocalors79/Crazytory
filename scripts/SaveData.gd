@@ -46,7 +46,8 @@ static func run_summary() -> String:
 		return ""
 	var b := int(d.get("b", 0))
 	var st := clampi(int(d.get("stake", 0)), 0, GameData.STAKES.size() - 1)
-	return "Ante %d · %s — Difficoltà %s" % [b / 3 + 1, GameData.NAMES[b % 3], GameData.STAKES[st]["n"]]
+	var ante_total := "/∞" if bool(d.get("endless", false)) else "/8"
+	return "Ante %d%s · %s — Difficoltà %s" % [b / 3 + 1, ante_total, GameData.NAMES[b % 3], GameData.STAKES[st]["n"]]
 
 
 ## Difficoltà più alta vinta con questa ruota (-1 = nessuna).

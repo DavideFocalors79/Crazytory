@@ -180,20 +180,32 @@ func _music_picker(audio: Node) -> void:
 	v.add_theme_constant_override("separation", 8)
 	p.add_child(v)
 	v.add_child(Style.label("Brano", 18, Style.TXT, true))
-	v.add_child(Style.label("Scegli uno dei file presenti nella cartella audio/music.", 14, Style.MUTED))
-	var picker := OptionButton.new()
-	picker.custom_minimum_size.y = 42
-	picker.add_theme_font_override("font", Style.font(true))
-	picker.add_theme_font_size_override("font_size", 15)
+	v.add_child(Style.label("Scorri i file presenti nella cartella audio/music.", 14, Style.MUTED))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if audio.tracks.is_empty():
-		picker.add_item("Nessun brano")
-		picker.disabled = true
+		row.add_child(Style.label("Nessun brano", 16, Style.MUTED, true))
 	else:
-		for i in audio.tracks.size():
-			picker.add_item(audio.track_name(audio.tracks[i]))
-		picker.select(audio.track_index())
-		picker.item_selected.connect(func(index: int) -> void: audio.set_track(index))
-	v.add_child(picker)
+		var prev := PixelButton.make("<", {"bg": Style.PANEL, "depth": 2, "font_px": 18, "custom_minimum_size": Vector2(46, 42)})
+		var name := PixelButton.make(audio.track_name(audio.selected_track), {"bg": Style.CYAN, "depth": 2, "font_px": 14})
+		name.custom_minimum_size.x = 150
+		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name.set_enabled(audio.tracks.size() > 1)
+		var next := PixelButton.make(">", {"bg": Style.PANEL, "depth": 2, "font_px": 18, "custom_minimum_size": Vector2(46, 42)})
+		var select_track := func(delta: int) -> void:
+			var idx := posmod(audio.track_index() + delta, audio.tracks.size())
+			audio.set_track(idx)
+			name.text = audio.track_name(audio.tracks[idx])
+		prev.pressed.connect(func() -> void: select_track.call(-1))
+		next.pressed.connect(func() -> void: select_track.call(1))
+		name.pressed.connect(func() -> void:
+			if audio.tracks.size() > 1:
+				select_track.call(1))
+		row.add_child(prev)
+		row.add_child(name)
+		row.add_child(next)
+	v.add_child(row)
 	content_holder.add_child(p)
 
 

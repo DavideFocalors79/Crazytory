@@ -33,6 +33,9 @@ var levels: Dictionary = {}
 var forced := ""
 var offer_cons: Array = []
 var boss_reward := ""
+## Sigilli applicati agli spicchi fisici: {"indice": "red"}
+var seals: Dictionary = {}
+var endless := false
 
 # Tracker run/round usati dai jolly e dagli unlock
 var round_spins := 0
@@ -106,6 +109,8 @@ func new_run(wheel: String = "normal", stake_level: int = 0) -> void:
 	forced = ""
 	offer_cons = []
 	boss_reward = ""
+	seals = {}
+	endless = false
 	round_spins = 0
 	round_losses = 0
 	round_loss_streak = 0
@@ -238,7 +243,14 @@ func target() -> int:
 		f += 0.15
 	if stake >= 5:
 		f += 0.15
-	var out: float = float(GameData.BASE[b / 3]) * GameData.MULT[b % 3] * f
+	var ante := b / 3
+	var base: float
+	if ante < GameData.BASE.size():
+		base = float(GameData.BASE[ante])
+	else:
+		# Dall'Ante 9 in poi: 30% in più a ogni ante successiva.
+		base = float(GameData.BASE[-1]) * pow(1.3, ante - (GameData.BASE.size() - 1))
+	var out: float = base * GameData.MULT[b % 3] * f
 	if joker_active("flash_loan") and loan_used and b > loan_round:
 		out *= 1.15
 	if joker_active("boss_debt") and b % 3 == 2:
@@ -252,6 +264,8 @@ func price(base: int) -> int:
 
 
 func round_name() -> String:
+	if endless:
+		return "Ante %d/∞ · %s (#%d)" % [b / 3 + 1, GameData.NAMES[b % 3], b + 1]
 	return "Ante %d/8 · %s (%d/24)" % [b / 3 + 1, GameData.NAMES[b % 3], b + 1]
 
 
@@ -351,9 +365,15 @@ func roll_offers() -> void:
 	pool.shuffle()
 	offer_jokers = pool.slice(0, 3)
 	offer_segs = [GameData.KEYS.pick_random(), GameData.KEYS.pick_random()]
-	var cp: Array = GameData.CONSUMABLES.map(func(c: Dictionary) -> String: return c["id"])
-	cp.shuffle()
-	offer_cons = cp.slice(0, 3)
+	var standard: Array = GameData.CONSUMABLES.filter(func(c: Dictionary) -> bool: return c["kind"] != "hanafuda").map(func(c: Dictionary) -> String: return c["id"])
+	standard.shuffle()
+	offer_cons = standard.slice(0, 2)
+	if randf() < 0.35:
+		var hana: Array = GameData.CONSUMABLES.filter(func(c: Dictionary) -> bool: return c["kind"] == "hanafuda").map(func(c: Dictionary) -> String: return c["id"])
+		hana.shuffle()
+		offer_cons.append(hana[0])
+	else:
+		offer_cons.append_array(standard.slice(2, 3))
 
 
 func _joker_available(id: String) -> bool:
@@ -411,6 +431,8 @@ func use_consumable(i: int) -> Dictionary:
 	if i < 0 or i >= consumables.size():
 		return {"ok": false, "msg": ""}
 	var c := GameData.cons(consumables[i])
+	if c["kind"] == "hanafuda":
+		return {"ok": false, "pick": true, "slot": i, "seal": c["seal"], "msg": "Scegli uno spicchio per %s." % c["n"]}
 	var k: String = c["target"]
 	var nm := GameData.display_name(k)
 	if c["kind"] == "arcana":
@@ -424,6 +446,36 @@ func use_consumable(i: int) -> Dictionary:
 	levels[k] = level(k) + 1
 	consumables.remove_at(i)
 	return {"ok": true, "msg": "%s: %s sale al livello %d!" % [c["n"], nm, level(k)]}
+
+
+func apply_hanafuda(i: int, wheel_index: int) -> Dictionary:
+	if i < 0 or i >= consumables.size() or wheel_index < 0 or wheel_index >= slots.size():
+		return {"ok": false, "msg": ""}
+	var c := GameData.cons(consumables[i])
+	if c["kind"] != "hanafuda":
+		return {"ok": false, "msg": ""}
+	var seal_id: String = c["seal"]
+	seals[str(wheel_index)] = seal_id
+	consumables.remove_at(i)
+	return {"ok": true, "msg": "%s applicato allo spicchio %d (%s)." % [GameData.seal(seal_id)["name"], wheel_index + 1, GameData.display_name(slots[wheel_index])]}
+
+
+func seal_at(index: int) -> String:
+	return str(seals.get(str(index), ""))
+
+
+func grant_random_consumable(kind: String = "") -> bool:
+	if free_cons_slots() <= 0:
+		return false
+	var pool: Array = GameData.CONSUMABLES
+	if kind == "arcana":
+		pool = pool.filter(func(c: Dictionary) -> bool: return c["kind"] == "arcana")
+	elif kind == "briscola":
+		pool = pool.filter(func(c: Dictionary) -> bool: return c["kind"] == "ace" or c["kind"] == "three")
+	elif kind == "hanafuda":
+		pool = pool.filter(func(c: Dictionary) -> bool: return c["kind"] == "hanafuda")
+	add_consumable(pool.pick_random()["id"])
+	return true
 
 
 ## Ritorna un messaggio d'errore, oppure "" se la puntata è stata piazzata.
@@ -507,6 +559,7 @@ func to_dict() -> Dictionary:
 		"streak": streak, "slots": slots, "cnt": cnt, "boss": boss["id"] if boss != null else "", "ban": ban,
 		"reroll": reroll, "offer_jokers": oj, "offer_segs": offer_segs, "top": top,
 		"cons": consumables, "levels": levels, "forced": forced, "offer_cons": offer_cons, "boss_reward": boss_reward,
+		"seals": seals, "endless": endless,
 		"tracker": {
 			"round_spins": round_spins, "round_losses": round_losses, "round_loss_streak": round_loss_streak,
 			"round_max_loss_streak": round_max_loss_streak, "round_bet_types": round_bet_types,
@@ -564,6 +617,8 @@ static func from_dict(d: Dictionary) -> GameState:
 	g.forced = str(d.get("forced", ""))
 	g.offer_cons = Array(d.get("offer_cons", []))
 	g.boss_reward = str(d.get("boss_reward", ""))
+	g.seals = _string_map(d.get("seals", {}))
+	g.endless = bool(d.get("endless", false))
 	var t: Dictionary = d.get("tracker", {})
 	g.round_spins = int(t.get("round_spins", 0))
 	g.round_losses = int(t.get("round_losses", 0))
@@ -631,4 +686,11 @@ static func _ints(src: Dictionary) -> Dictionary:
 	var out := {}
 	for k in src:
 		out[str(k)] = int(src[k])
+	return out
+
+
+static func _string_map(src: Dictionary) -> Dictionary:
+	var out := {}
+	for k in src:
+		out[str(k)] = str(src[k])
 	return out

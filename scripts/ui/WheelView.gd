@@ -16,6 +16,8 @@ var _t := 0.0
 
 class Disc extends Control:
 	var slots: Array = []
+	var seals: Dictionary = {}
+	var selected_index := -1
 
 	func _draw() -> void:
 		var n := slots.size()
@@ -36,6 +38,15 @@ class Disc extends Control:
 			draw_polyline(pts + PackedVector2Array([c]), Color("#14082e"), 1.5)
 			draw_set_transform(c, (i + 0.5) * a, Vector2.ONE)
 			SegIcon.paint(self, key, Vector2(0, -r + 34.0 * k), 30.0 * k, Color("#1a0838"))
+			var seal_id := str(seals.get(str(i), ""))
+			if seal_id != "":
+				var sd := GameData.seal(seal_id)
+				var marker := Vector2(0, -r + 62.0 * k)
+				draw_circle(marker, 10.0 * maxf(k, 0.65), Style.LINE)
+				draw_circle(marker, 7.5 * maxf(k, 0.65), sd["color"])
+				Style.draw_centered(self, sd["short"], marker, int(11.0 * maxf(k, 0.65)), Style.INK if seal_id == "gold" else Color.WHITE, 3)
+			if selected_index == i:
+				draw_arc(Vector2(0, 0), r - 6.0, -PI / 2.0 - (i + 0.5) * a, -PI / 2.0 - (i - 0.5) * a, 4, Color.WHITE, 6.0)
 			draw_set_transform_matrix(Transform2D.IDENTITY)
 		draw_circle(c, 48.0 * k + 3.0, Style.GOLD)
 		draw_circle(c, 48.0 * k - 3.0, Color("#14082e"))
@@ -79,9 +90,20 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-func set_slots(s: Array) -> void:
+func set_slots(s: Array, seal_map: Dictionary = {}) -> void:
 	disc.slots = s
+	disc.seals = seal_map
 	disc.rotation = 0.0
+	disc.queue_redraw()
+
+
+func set_seals(seal_map: Dictionary) -> void:
+	disc.seals = seal_map
+	disc.queue_redraw()
+
+
+func highlight(index: int) -> void:
+	disc.selected_index = index
 	disc.queue_redraw()
 
 

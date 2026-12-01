@@ -283,7 +283,7 @@ func _show_next_unlock() -> void:
 
 func _after_blind_started(intro: bool = true) -> void:
 	cur = 0.0
-	wheel.set_slots(gs.slots)
+	wheel.set_slots(gs.slots, gs.seals)
 	overlay.close()
 	_msg("Boss: " + gs.boss["t"] if gs.boss != null else "Scegli dove puntare e quanto.")
 	_render()
@@ -340,7 +340,7 @@ func _show_intro_banner() -> void:
 	v.add_theme_constant_override("separation", 4)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(v)
-	v.add_child(Style.wrapped("Ante %d/8" % (gs.b / 3 + 1), 18, Style.MUTED, true))
+	v.add_child(Style.wrapped("Ante %d/%s" % [gs.b / 3 + 1, "∞" if gs.endless else "8"], 18, Style.MUTED, true))
 	v.add_child(Style.drop_shadow(Style.wrapped(GameData.NAMES[gs.b % 3], 40, [Style.CYAN, Style.ORANGE, Style.PINK][gs.b % 3], true), 4))
 	v.add_child(Style.wrapped("Obiettivo: %d punti" % gs.target(), 20, Style.GOLD, true))
 	if gs.boss != null:
@@ -486,13 +486,14 @@ func _spin(free: bool = false) -> void:
 	await Style.sleep(self, 4.2)
 	Style.sfx("wheel_land")
 	wheel.glow = false
-	await _resolve(gs.slots[i])
+	await _resolve(gs.slots[i], i)
 	busy = false
 	gs.roll_top()
 	await _after()
 
 
-func _resolve(k: String) -> void:
+func _resolve(k: String, landed_index: int = -1) -> void:
+	_trigger_seal(landed_index)
 	var s: Dictionary = GameData.SEG[k]
 	var st: int = int(gs.bets.get(k, 0))
 	var lost: int = gs.tot() - st
@@ -761,17 +762,17 @@ func _track_win(k: String, win: int) -> void:
 
 func _after() -> void:
 	_render()
-	if gs.pts >= gs.target():
-		await _round_won()
-	elif gs.pending_free_repeats > 0:
+	if gs.pending_free_repeats > 0:
 		gs.pending_free_repeats -= 1
 		gs.bets = gs.last.duplicate()
 		await get_tree().create_timer(0.6).timeout
 		await _spin(true)
+	elif gs.pts >= gs.target():
+		await _round_won()
 	elif gs.chips < 1:
 		Style.sfx("lose")
 		SaveData.clear_run()
-		_end_screen("Bancarotta", "Hai finito i chip al round %d su 24." % (gs.b + 1), false)
+		_end_screen("Bancarotta", "Hai finito i chip al round %d%s." % [gs.b + 1, "" if gs.endless else " su 24"], false)
 	else:
 		SaveData.save_run(gs)
 		_consume_unlock_notices()
@@ -782,9 +783,6 @@ func _round_won() -> void:
 	busy = true
 	Style.sfx("win")
 	_record_round_unlocks()
-	if gs.b == 23:
-		_victory()
-		return
 	_msg("Round superato!")
 	confetti.burst(Vector2(size.x / 2.0, size.y * 0.55))
 	await Style.sleep(self, 1.2)
@@ -819,13 +817,41 @@ func _round_won() -> void:
 	# dopo un boss si può scegliere un consumabile in regalo nel negozio
 	gs.boss_reward = gs.random_consumable() if gs.b % 3 == 2 else ""
 	gs.phase = "shop"
+	if gs.b == 23 and not gs.endless:
+		var continue_run := await _offer_endless()
+		if not continue_run:
+			_victory()
+			return
+		gs.endless = true
+		SaveData.record_win(gs.wheel_id, gs.stake)
+		_record("run_wins")
+		_consume_unlock_notices()
 	SaveData.save_run(gs)
 	await _shop_then_next()
 
 
+func _offer_endless() -> bool:
+	var choice := [null]
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.add_child(Style.title("Ante 8 completata"))
+	v.add_child(Style.wrapped("Hai battuto tutti e 24 i round. Puoi terminare la partita o entrare nella modalità infinita: Ante 9, 10, 11… senza limite.", 17))
+	var endless_btn := Style.big("Continua all'infinito", Style.CYAN, 21, 58)
+	endless_btn.pressed.connect(func() -> void: choice[0] = true)
+	v.add_child(endless_btn)
+	var stop_btn := Style.big("Vinci e termina", Style.ORANGE, 20, 54)
+	stop_btn.pressed.connect(func() -> void: choice[0] = false)
+	v.add_child(stop_btn)
+	overlay.show_content(v)
+	while choice[0] == null:
+		await get_tree().process_frame
+	overlay.close()
+	return bool(choice[0])
+
+
 func _record_round_unlocks() -> void:
 	_record("round_win")
-	_record("rounds_played_total_32")
+	_record("round_32_finished") if gs.b == 31 else 0
 	_record("win_round_2") if "2" in gs.round_win_types else 0
 	_record("four_numbers_round") if gs.round_scale_condition_met else 0
 	_record("two_numbers_round") if gs.round_two_numbers_condition_met else 0
@@ -935,6 +961,9 @@ func _use_cons(i: int) -> void:
 	if busy:
 		return
 	var r := gs.use_consumable(i)
+	if r.get("pick", false):
+		_pick_seal(i, str(r["seal"]))
+		return
 	if r["ok"]:
 		gs.round_had_no_cons = false
 		gs.ante_had_consumable = true
@@ -944,6 +973,42 @@ func _use_cons(i: int) -> void:
 	if r["ok"]:
 		confetti.burst(Vector2(size.x / 2.0, size.y * 0.6), 30)
 		SaveData.save_run(gs)
+	_render()
+
+
+func _pick_seal(cons_index: int, seal_id: String) -> void:
+	var sd := GameData.seal(seal_id)
+	var picker := SealPicker.new(gs.slots, gs.seals, sd["name"])
+	picker.picked.connect(func(wheel_index: int) -> void:
+		var result := gs.apply_hanafuda(cons_index, wheel_index)
+		overlay.close()
+		if result["msg"] != "":
+			_msg(result["msg"])
+		SaveData.save_run(gs)
+		_render()
+	)
+	overlay.show_content(picker)
+
+
+func _trigger_seal(index: int) -> void:
+	if index < 0:
+		return
+	var seal_id := gs.seal_at(index)
+	if seal_id == "":
+		return
+	match seal_id:
+		"red":
+			gs.pending_free_repeats += 1
+			_msg("Sigillo Rosso: giro gratuito in arrivo!")
+		"purple":
+			gs.grant_random_consumable("arcana")
+		"blue":
+			gs.grant_random_consumable("briscola")
+		"cyan":
+			gs.grant_random_consumable("hanafuda")
+		"gold":
+			gs.money += 5
+	# Mantiene visibile il nuovo consumabile e l'importo senza aspettare il prossimo render.
 	_render()
 
 
@@ -1004,6 +1069,7 @@ func _fx(win: int) -> void:
 # ---------------------------------------------------------------- render
 
 func _render() -> void:
+	wheel.set_seals(gs.seals)
 	var target := gs.target()
 	var n := gs.slots.size()
 	var c := gs.counts()

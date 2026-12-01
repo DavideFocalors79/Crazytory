@@ -241,6 +241,9 @@ func _take_reward() -> void:
 
 func _use_cons(i: int) -> void:
 	var r := gs.use_consumable(i)
+	if r.get("pick", false):
+		_pick_seal(i, str(r["seal"]))
+		return
 	gs.round_had_no_cons = false
 	gs.ante_had_consumable = true
 	_record_unlock("consumables_used")
@@ -248,6 +251,21 @@ func _use_cons(i: int) -> void:
 	if Card.current != null and is_instance_valid(Card.current):
 		Card.current.set_selected(false)
 	_redo()
+
+
+func _pick_seal(cons_index: int, seal_id: String) -> void:
+	var sd := GameData.seal(seal_id)
+	var o := Overlay.new()
+	add_child(o)
+	var p := SealPicker.new(gs.slots, gs.seals, sd["name"])
+	p.picked.connect(func(wheel_index: int) -> void:
+		var result := gs.apply_hanafuda(cons_index, wheel_index)
+		o.close()
+		o.queue_free()
+		note = result.get("msg", "")
+		_redo()
+	)
+	o.show_content(p)
 
 
 func _sell_cons(i: int) -> void:

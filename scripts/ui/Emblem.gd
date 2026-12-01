@@ -14,6 +14,8 @@ const WHEEL_COLS := ["#ffd23f", "#29d3ff", "#ff7ad9", "#7dff6b", "#ff8a3d", "#a9
 
 
 static func tint(id: String) -> Color:
+	if id.begins_with("hana_"):
+		return GameData.seal(id.substr(5))["color"].darkened(0.35)
 	if id.begins_with("brisc_"):
 		return GameData.SUITS[id.get_slice("_", 2)]["col"].darkened(0.35)
 	if id.begins_with("arc_"):
@@ -91,6 +93,9 @@ static func _cw_arrow(ci: CanvasItem, c: Vector2, rad: float, a0: float, a1: flo
 # ---------------------------------------------------------------- disegno
 
 static func paint(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
+	if id.begins_with("hana_"):
+		_hanafuda(ci, c, r, id.substr(5))
+		return
 	if id.begins_with("brisc_"):
 		_briscola(ci, c, r, id.get_slice("_", 1), id.get_slice("_", 2))
 		return
@@ -216,6 +221,21 @@ static func _stake(ci: CanvasItem, c: Vector2, r: float, level: int) -> void:
 		ci.draw_line(p0, p1, Color.WHITE if level != 0 else Color("#8aa0a4"), maxf(r * 0.2, 2.0))
 	ci.draw_arc(c, r * 0.52, 0.0, TAU, 24, Style.LINE, 2.0)
 	ci.draw_circle(c, r * 0.4, col.lightened(0.15))
+
+
+static func _hanafuda(ci: CanvasItem, c: Vector2, r: float, seal_id: String) -> void:
+	_paper(ci, c, r, true)
+	var col: Color = GameData.seal(seal_id)["color"]
+	# cielo notturno e fiore/uccello stilizzati, senza immagini esterne
+	ci.draw_circle(c + Vector2(r * 0.18, -r * 0.55), r * 0.28, Color("#f4eee0"))
+	ci.draw_line(c + Vector2(-r * 0.75, r * 0.35), c + Vector2(r * 0.72, r * 0.35), col, 5.0)
+	for dx in [-0.55, -0.2, 0.15, 0.5]:
+		var pet := c + Vector2(dx, 0.05) * r
+		for a in 5:
+			var ang := TAU * a / 5.0
+			ci.draw_circle(pet + Vector2(cos(ang), sin(ang)) * r * 0.16, r * 0.12, col)
+		ci.draw_circle(pet, r * 0.1, Color("#ffd23f"))
+	Style.draw_centered(ci, GameData.seal(seal_id)["short"], c + Vector2(0, r * 0.78), int(r * 0.7), Color.WHITE, 5)
 
 
 # ---------------------------------------------------------------- carte di briscola e arcani

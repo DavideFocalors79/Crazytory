@@ -176,11 +176,10 @@ func _find_tracks() -> Array[String]:
 			name = dir.get_next()
 		dir.list_dir_end()
 	# Fallback utile nei build che non espongono la lista PCK.
-	for base in ["background", "music", "song"]:
-		for ext in ["ogg", "mp3", "wav"]:
-			var path := "%s/%s.%s" % [MUSIC_DIR, base, ext]
-			if ResourceLoader.exists(path):
-				found[path] = true
+	for filename in ["background.ogg", "background.mp3", "background.wav", "DemonShot.ogg", "DemonShot.mp3", "DemonShot.wav"]:
+		var path := MUSIC_DIR.path_join(filename)
+		if ResourceLoader.exists(path):
+			found[path] = true
 	var result: Array[String] = []
 	for path in found:
 		result.append(path)

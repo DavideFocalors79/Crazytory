@@ -110,7 +110,7 @@ const NEW_JOKERS := [
 	{"id": "nagito", "r": "leggendario", "n": "Nagito", "d": "Ogni vincita paga ×4 oppure non paga.", "p": 16, "unlock": {"event": "top200_win", "target": 1, "hint": "Prendi una casella con Top Slot ×200 o superiore."}},
 	{"id": "inception", "r": "leggendario", "n": "Inception", "d": "Ogni Crazy Time vinto aumenta del 20% le vincite future della partita.", "p": 15, "unlock": {"event": "ct_wins_run15", "target": 1, "hint": "Vinci Crazy Time 15 volte nella stessa partita."}},
 	{"id": "c_moon", "r": "leggendario", "n": "C-Moon", "d": "In Pachinko i moltiplicatori alti hanno più probabilità.", "p": 15, "unlock": {"event": "pa_max", "target": 1, "hint": "Ottieni il moltiplicatore massimo in Pachinko."}},
-	{"id": "solo_leveling", "r": "leggendario", "n": "Solo Leveling", "d": "+15% a tutte le vincite per ogni boss superato.", "p": 16, "unlock": {"event": "rounds_played_total_32", "target": 32, "hint": "Raggiungi il round 32 complessivo tra le tue partite."}},
+	{"id": "solo_leveling", "r": "leggendario", "n": "Solo Leveling", "d": "+15% a tutte le vincite per ogni boss superato.", "p": 16, "unlock": {"event": "round_32_finished", "target": 1, "hint": "Completa il round 32 nella stessa partita."}},
 	{"id": "stonks", "r": "leggendario", "n": "Stonks", "d": "Un consumabile a caso che hai si duplica quando esci dal negozio.", "p": 14, "unlock": {"event": "consumables_used", "target": 200, "hint": "Usa 200 consumabili."}},
 	{"id": "all_in_red", "r": "leggendario", "n": "Tutto sul rosso", "d": "Su una sola casella: vincita ×30; se perdi, perdi anche il 20% dei chip rimasti.", "p": 18, "unlock": {"event": "single_slot_ante_no_cons", "target": 1, "hint": "Vinci un'ante puntando sempre su una sola casella e senza consumabili."}},
 ]
@@ -289,7 +289,24 @@ const CONSUMABLES := [
 	{"id": "arc_CH", "kind": "arcana", "n": "L'Eremita", "num": "IX", "target": "CH", "p": 6},
 	{"id": "arc_PA", "kind": "arcana", "n": "La Torre", "num": "XVI", "target": "PA", "p": 6},
 	{"id": "arc_CT", "kind": "arcana", "n": "Il Matto", "num": "0", "target": "CT", "p": 8},
+	# Hanafuda: carte rare che applicano un sigillo a un singolo spicchio fisico.
+	{"id": "hana_crane", "kind": "hanafuda", "n": "Crane", "seal": "red", "p": 10},
+	{"id": "hana_curtain", "kind": "hanafuda", "n": "Curtain", "seal": "purple", "p": 10},
+	{"id": "hana_moon", "kind": "hanafuda", "n": "Moon", "seal": "blue", "p": 10},
+	{"id": "hana_rainman", "kind": "hanafuda", "n": "Rainman", "seal": "cyan", "p": 12},
+	{"id": "hana_phoenix", "kind": "hanafuda", "n": "Phoenix", "seal": "gold", "p": 12},
 ]
+
+const SEALS := {
+	"red": {"name": "Sigillo Rosso", "short": "R", "color": Color("#e8334a"), "effect": "Rigira gratis la ruota con la stessa puntata."},
+	"purple": {"name": "Sigillo Viola", "short": "V", "color": Color("#a98bff"), "effect": "Crea un Arcano casuale."},
+	"blue": {"name": "Sigillo Blu", "short": "B", "color": Color("#2f6bff"), "effect": "Crea una carta di briscola casuale."},
+	"cyan": {"name": "Sigillo Azzurro", "short": "A", "color": Color("#29d3ff"), "effect": "Crea una Hanafuda casuale."},
+	"gold": {"name": "Sigillo Oro", "short": "$", "color": Color("#ffd23f"), "effect": "Guadagni $5."},
+}
+
+static func seal(id: String) -> Dictionary:
+	return SEALS.get(id, {})
 
 
 static func cons(id: String) -> Dictionary:
@@ -303,6 +320,16 @@ static func cons_card(id: String, levels: Dictionary = {}) -> Dictionary:
 	var c := cons(id)
 	if c.is_empty():
 		return {}
+	if c["kind"] == "hanafuda":
+		var seal_data := seal(c["seal"])
+		return {
+			"emblem": "hana_" + str(c["seal"]),
+			"name": c["n"],
+			"desc": "Scegli un singolo spicchio della ruota e applica il %s. %s" % [seal_data["name"], seal_data["effect"]],
+			"tag": "Hanafuda",
+			"tag_col": Color("#d7f7ff"),
+			"tint": seal_data["color"].darkened(0.35),
+		}
 	var k: String = c["target"]
 	var tn := display_name(k)
 	var lvl := int(levels.get(k, 0))
