@@ -93,6 +93,12 @@ static func _cw_arrow(ci: CanvasItem, c: Vector2, rad: float, a0: float, a1: flo
 # ---------------------------------------------------------------- disegno
 
 static func paint(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
+	# I jolly nuovi che non hanno un'icona dedicata ricevono un pittogramma
+	# deterministico: colore, forma, anello e cifra cambiano dall'ID.
+	# Così le carte restano distinguibili anche senza asset esterni.
+	if _is_generated_joker_id(id):
+		_generated_joker(ci, id, c, r)
+		return
 	if id.begins_with("hana_"):
 		_hanafuda(ci, c, r, id.substr(5))
 		return
@@ -209,6 +215,332 @@ static func paint(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
 			ci.draw_circle(c + Vector2(0, r * 0.3), r * 0.14, Style.LINE)
 		_:
 			_disc(ci, c, r, Color("#4a5759"))
+
+
+static func _is_generated_joker_id(id: String) -> bool:
+	return not GameData.joker(id).is_empty() and not TINTS.has(id) and not id.begins_with("seg_")
+
+
+static func _hash_id(s: String) -> int:
+	var h := 2166136261
+	for b in s.to_utf8_buffer():
+		h = int((h ^ b) * 16777619) & 0x7fffffff
+	return h
+
+
+static func _generated_joker(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
+	var h := _hash_id(id)
+	var hue := fmod(float(h % 360), 360.0) / 360.0
+	var col := Color.from_hsv(hue, 0.68, 0.92)
+	var bg := col.darkened(0.62)
+	_disc(ci, c, r, bg)
+	ci.draw_arc(c, r * 0.82, 0.0, TAU, 30, col.lightened(0.18), 2.0)
+
+	# Numeri, moltiplicatori e puntate.
+	match id:
+		"two_faces":
+			_number_disc(ci, c, r, "2", col, 2)
+		"five_fold", "minimum_bet":
+			_number_disc(ci, c, r, "5", col, 1)
+		"perfect_ten":
+			_number_disc(ci, c, r, "10", col, 1)
+		"prudent_double":
+			_number_disc(ci, c - Vector2(r * 0.22, 0), r * 0.65, "10", col, 1)
+			_number_disc(ci, c + Vector2(r * 0.28, r * 0.18), r * 0.5, "2×", col.lightened(0.18), 0)
+		"loaded_die":
+			_die(ci, c, r * 0.72, Color.WHITE, col, 6)
+		"even_time":
+			_number_disc(ci, c - Vector2(r * 0.32, 0), r * 0.48, "2", col, 0)
+			_number_disc(ci, c + Vector2(r * 0.32, 0), r * 0.48, "10", col, 0)
+		"number_hunter_c", "number_hunter_u":
+			_target(ci, c, r, col, "123")
+		"specialist", "tight_net":
+			_target(ci, c, r, col, "")
+		"rising_scale":
+			_four_numbers_stairs(ci, c, r, col)
+		"heavy_hand":
+			_fist(ci, c, r, col)
+		"dry_bet", "all_in_red":
+			_single_chip(ci, c, r, "×30" if id == "all_in_red" else "", col, Style.PINK)
+		"hot_number", "inception", "unstoppable":
+			_flame(ci, c, r, col, id == "inception")
+		"minimum_cover", "full_wheel", "lucky_slice_plus":
+			_coverage(ci, c, r, col, 2 if id == "lucky_slice_plus" else 8)
+
+		# Bonus.
+		"cf_fan", "coin_collector":
+			_coin_pair(ci, c, r, col, id == "coin_collector")
+		"treasure_hunt", "lucky_hand":
+			_target(ci, c, r, col, "CH")
+			_star(ci, c + Vector2(r * 0.35, -r * 0.35), r * 0.18, Style.GOLD)
+		"gold_ball", "extra_bounce", "c_moon":
+			_pachinko(ci, c, r, col, id == "c_moon")
+		"showtime":
+			_star_wheel(ci, c, r, col)
+		"gold_ticket":
+			_ticket(ci, c, r, col, "$")
+		"chain_bonus", "bonus_fanatics", "bonus_return", "free_spin":
+			_bonus_chain(ci, c, r, col, id)
+		"house_wins":
+			_house(ci, c, r, col, "20")
+
+		# Top Slot e round.
+		"historic_max", "safe_top", "double_jackpot", "rising_fortune", "jackpot_risk", "silver_hack":
+			_top_slot(ci, c, r, col, id)
+		"compass", "last_spin", "comeback":
+			_compass(ci, c, r, col, id)
+		"long_round", "patience":
+			_hourglass(ci, c, r, col)
+		"boss_tax", "boss_debt", "anti_boss_shield", "countermeasure", "solo_leveling":
+			_boss_icon(ci, c, r, col, id)
+		"miracle", "nagito", "cycles":
+			_magic_loop(ci, c, r, col, id)
+
+		# Economia/shop.
+		"dealer_discount":
+			_ticket(ci, c, r, col, "-1")
+		"regular_customer", "vip_customer":
+			_house(ci, c, r, col, "VIP" if id == "vip_customer" else "50")
+		"smoke_seller":
+			_smoke_bag(ci, c, r, col)
+		"energy_saving":
+			_lightning(ci, c, r, col, true)
+		"deal_hunter":
+			_bag(ci, c, r, col, "%")
+		"stonks":
+			_chart(ci, c, r, col)
+		"restructuring", "maintenance", "wear":
+			_tools(ci, c, r, col, id)
+		"emergency_brake":
+			_brake(ci, c, r, col)
+		"flash_loan":
+			_bolt_chip(ci, c, r, col)
+
+		# Rischio e deterioramento.
+		"violet_carrot", "carrot":
+			_carrot(ci, c, r, col, id == "carrot")
+		_: 
+			# Per qualsiasi futuro jolly: pittogramma tematico della categoria
+			_fallback_semantic(ci, id, c, r, col)
+
+
+static func _number_disc(ci: CanvasItem, c: Vector2, r: float, text: String, col: Color, plus: int) -> void:
+	_disc(ci, c, r, col.darkened(0.18))
+	_text(ci, text, c, int(r * (1.0 if text.length() <= 2 else 0.72)), Color.WHITE)
+	if plus > 0:
+		_text(ci, "+" + str(plus), c + Vector2(r * 0.35, -r * 0.45), int(r * 0.36), Style.GOLD)
+
+
+static func _star(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 10:
+		var rad := r * (1.0 if i % 2 == 0 else 0.42)
+		pts.append(c + Vector2(cos(-PI / 2.0 + i * PI / 5.0), sin(-PI / 2.0 + i * PI / 5.0)) * rad)
+	ci.draw_colored_polygon(pts, col)
+	pts.append(pts[0]); ci.draw_polyline(pts, Style.LINE, 2.0)
+
+
+static func _die(ci: CanvasItem, c: Vector2, r: float, bg: Color, col: Color, dot_n: int) -> void:
+	_poly(ci, c, r, [[-0.75,-0.75],[0.75,-0.75],[0.75,0.75],[-0.75,0.75]], bg)
+	var spots := [Vector2(-0.4,-0.4),Vector2(0.4,0.4),Vector2(-0.4,0.4),Vector2(0.4,-0.4),Vector2(0,0),Vector2(0,-0.55)]
+	for p in spots.slice(0, dot_n):
+		ci.draw_circle(c + p * r, r * 0.08, col)
+
+
+static func _target(ci: CanvasItem, c: Vector2, r: float, col: Color, txt: String) -> void:
+	_disc(ci, c, r * 0.76, Color("#e8eef0"))
+	_disc(ci, c, r * 0.5, Style.PINK)
+	_disc(ci, c, r * 0.25, Color("#e8eef0"))
+	ci.draw_line(c + Vector2(-r, 0), c + Vector2(r, 0), col, 3.0)
+	ci.draw_line(c + Vector2(0, -r), c + Vector2(0, r), col, 3.0)
+	if txt != "":
+		_text(ci, txt, c + Vector2(0, r * 0.55), int(r * 0.28), col)
+
+
+static func _four_numbers_stairs(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	for i in 4:
+		var x := c.x - r * 0.68 + i * r * 0.44
+		var h := r * (0.28 + i * 0.18)
+		ci.draw_rect(Rect2(x, c.y + r * 0.55 - h, r * 0.34, h), col.lightened(i * 0.08))
+		ci.draw_rect(Rect2(x, c.y + r * 0.55 - h, r * 0.34, h), Style.LINE, false, 2.0)
+	_text(ci, "↑", c - Vector2(r * 0.42, r * 0.15), int(r * 0.7), Color.WHITE)
+
+
+static func _fist(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	_rect(ci, Rect2(c + Vector2(-r * 0.52, -r * 0.15), Vector2(r * 1.04, r * 0.65)), col)
+	for i in 4:
+		_rect(ci, Rect2(c + Vector2((-0.52 + i * 0.27) * r, -r * 0.62), Vector2(r * 0.24, r * 0.62)), col.lightened(i * 0.03))
+	_poly(ci, c + Vector2(r * 0.55, 0), r * 0.35, [[-0.9,-0.5],[0.7,-0.3],[0.4,0.7],[-0.7,0.8]], col)
+
+
+static func _single_chip(ci: CanvasItem, c: Vector2, r: float, txt: String, col: Color, edge: Color) -> void:
+	_disc(ci, c, r * 0.65, col)
+	ci.draw_arc(c, r * 0.5, 0.0, TAU, 28, edge, 4.0)
+	_text(ci, txt if txt != "" else "1", c, int(r * 0.55), Color.WHITE)
+
+
+static func _flame(ci: CanvasItem, c: Vector2, r: float, col: Color, spiral: bool) -> void:
+	_poly(ci, c, r * 0.82, [[0,-1],[0.32,-0.45],[0.65,-0.1],[0.5,0.58],[0.1,0.95],[-0.5,0.7],[-0.7,0.15],[-0.35,-0.35],[-0.2,-0.75]], Color("#ff7a2f"))
+	_poly(ci, c + Vector2(0,r*0.22), r * 0.42, [[0,-0.8],[0.4,0],[0.25,0.75],[-0.28,0.75],[-0.4,0]], col)
+	if spiral:
+		ci.draw_arc(c, r * 0.72, PI * 0.2, PI * 1.8, 22, Color.WHITE, 2.5)
+
+
+static func _coverage(ci: CanvasItem, c: Vector2, r: float, col: Color, n: int) -> void:
+	for i in range(0, n):
+		var a := TAU * i / maxf(float(n), 1.0)
+		var p := c + Vector2(cos(a), sin(a)) * r * 0.56
+		_disc(ci, p, r * 0.2, col.lightened(0.08 * i))
+	_star(ci, c, r * 0.18, Style.GOLD)
+
+
+static func _coin_pair(ci: CanvasItem, c: Vector2, r: float, col: Color, reward: bool) -> void:
+	_disc(ci, c - Vector2(r * 0.3, 0), r * 0.56, col)
+	_disc(ci, c + Vector2(r * 0.3, r * 0.18), r * 0.56, Color("#2f6bff"))
+	_text(ci, "$" if reward else "×2", c, int(r * 0.62), Color.WHITE)
+
+
+static func _pachinko(ci: CanvasItem, c: Vector2, r: float, col: Color, moon: bool) -> void:
+	for i in 3:
+		for j in i + 1:
+			ci.draw_circle(c + Vector2((j - i / 2.0) * r * 0.38, (i - 0.6) * r * 0.35), r * 0.07, Color("#e8eef0"))
+	_disc(ci, c + Vector2(0, r * 0.7), r * 0.18, Color("#29d3ff"))
+	if moon:
+		ci.draw_circle(c + Vector2(r * 0.42, -r * 0.55), r * 0.3, Color("#e8eef0"))
+		ci.draw_circle(c + Vector2(r * 0.56, -r * 0.62), r * 0.3, col.darkened(0.5))
+
+
+static func _star_wheel(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	_wedges(ci, c, r * 0.72, ["#2f6bff","#22b455","#f2c200","#e8334a","#a98bff"])
+	_star(ci, c, r * 0.28, Color.WHITE)
+
+
+static func _ticket(ci: CanvasItem, c: Vector2, r: float, col: Color, text: String) -> void:
+	_rect(ci, Rect2(c + Vector2(-r*0.78,-r*0.48), Vector2(r*1.56,r*0.96)), col)
+	ci.draw_line(c + Vector2(-r*0.55,-r*0.2), c + Vector2(r*0.55,-r*0.2), Color.WHITE, 2.0)
+	ci.draw_line(c + Vector2(-r*0.55,r*0.2), c + Vector2(r*0.55,r*0.2), Color.WHITE, 2.0)
+	_text(ci, text, c, int(r * 0.5), Color.WHITE)
+
+
+static func _bonus_chain(ci: CanvasItem, c: Vector2, r: float, col: Color, id: String) -> void:
+	for i in 3:
+		_star(ci, c + Vector2((i - 1) * r * 0.52, (i % 2 - 0.5) * r * 0.3), r * 0.28, col.lightened(i * 0.1))
+	_cw_arrow(ci, c, r * 0.7, -PI * 0.8, PI * 0.9, Color.WHITE, 3.0)
+	if id == "free_spin":
+		_text(ci, "3", c, int(r * 0.55), Style.GOLD)
+
+
+static func _house(ci: CanvasItem, c: Vector2, r: float, col: Color, text: String) -> void:
+	_poly(ci, c + Vector2(0,r*0.1), r * 0.68, [[-0.8,0],[0,-0.9],[0.8,0],[0.65,0.85],[-0.65,0.85]], col)
+	_rect(ci, Rect2(c + Vector2(-r*0.12,r*0.18), Vector2(r*0.24,r*0.5)), Style.GOLD)
+	_text(ci, text, c + Vector2(0,-r*0.18), int(r * 0.3), Color.WHITE)
+
+
+static func _top_slot(ci: CanvasItem, c: Vector2, r: float, col: Color, id: String) -> void:
+	_rect(ci, Rect2(c + Vector2(-r*0.72,-r*0.55), Vector2(r*1.44,r*1.1)), col.darkened(0.15))
+	_rect(ci, Rect2(c + Vector2(-r*0.5,-r*0.35), Vector2(r,r*0.7)), Color("#151b1d"))
+	var t := id
+	t = "500" if t == "jackpot_risk" else ("2×" if t == "double_jackpot" else ("+5" if t == "rising_fortune" else "10+"))
+	_text(ci, t, c, int(r * 0.32 if t.length() > 2 else r * 0.45), Style.GOLD)
+
+
+static func _compass(ci: CanvasItem, c: Vector2, r: float, col: Color, id: String) -> void:
+	_disc(ci, c, r * 0.72, Color("#e8eef0"))
+	_poly(ci, c, r * 0.62, [[0,-1],[0.28,0],[0,1],[-0.28,0]], col)
+	_disc(ci, c, r * 0.12, Style.GOLD)
+	if id == "comeback":
+		_cw_arrow(ci, c, r * 0.88, PI * 0.8, PI * 1.9, Style.GOLD, 3.0)
+
+
+static func _hourglass(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	_poly(ci, c, r * 0.66, [[-0.65,-0.8],[0.65,-0.8],[0.2,-0.1],[0.65,0.8],[-0.65,0.8],[-0.2,-0.1]], col)
+	ci.draw_line(c + Vector2(-r*0.55,-r*0.8), c + Vector2(r*0.55,-r*0.8), Style.LINE, 3.0)
+	ci.draw_line(c + Vector2(-r*0.55,r*0.8), c + Vector2(r*0.55,r*0.8), Style.LINE, 3.0)
+
+
+static func _boss_icon(ci: CanvasItem, c: Vector2, r: float, col: Color, id: String) -> void:
+	if id == "anti_boss_shield":
+		_poly(ci, c, r * 0.82, [[-0.7,-0.7],[0.7,-0.7],[0.7,0.1],[0,0.95],[-0.7,0.1]], col)
+		_text(ci, "✓", c, int(r * 0.72), Color.WHITE)
+		return
+	_poly(ci, c, r * 0.68, [[-0.8,-0.5],[-0.45,-0.9],[0,-0.55],[0.45,-0.9],[0.8,-0.5],[0.65,0.65],[-0.65,0.65]], Color("#8f2f3a"))
+	ci.draw_circle(c + Vector2(-r*0.25,-r*0.12), r*0.12, Color.WHITE)
+	ci.draw_circle(c + Vector2(r*0.25,-r*0.12), r*0.12, Color.WHITE)
+	_poly(ci, c + Vector2(0,r*0.35), r*0.4, [[-0.8,-0.2],[0.8,-0.2],[0.4,0.5],[-0.4,0.5]], Color.WHITE)
+	if id == "solo_leveling":
+		ci.draw_line(c + Vector2(-r*0.05,-r), c + Vector2(-r*0.05,r*0.55), Color("#cfe8ff"), 5.0)
+
+
+static func _magic_loop(ci: CanvasItem, c: Vector2, r: float, col: Color, id: String) -> void:
+	ci.draw_arc(c, r*0.66, 0.2, TAU*0.94, 30, col, 6.0)
+	ci.draw_arc(c, r*0.38, PI, TAU+PI, 24, Color.WHITE, 4.0)
+	_star(ci, c, r*0.2, Style.GOLD)
+	if id == "nagito":
+		_disc(ci, c + Vector2(-r*0.52,0), r*0.18, col)
+		_disc(ci, c + Vector2(r*0.52,0), r*0.18, Style.PINK)
+
+
+static func _bag(ci: CanvasItem, c: Vector2, r: float, col: Color, txt: String) -> void:
+	_poly(ci, c, r*0.7, [[-0.5,-0.55],[-0.25,-0.8],[0.25,-0.8],[0.5,-0.55],[0.75,0.75],[-0.75,0.75]], col)
+	_text(ci, txt, c, int(r*0.5), Color.WHITE)
+
+
+static func _smoke_bag(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	_bag(ci, c + Vector2(0,r*0.2), r*0.72, col, "$")
+	for i in 3:
+		ci.draw_circle(c + Vector2((i-1)*r*0.25,-r*0.35-i%2*r*0.18), r*(0.14+0.03*i), Color("#d8e4e6"))
+
+
+static func _lightning(ci: CanvasItem, c: Vector2, r: float, col: Color, eco: bool) -> void:
+	_poly(ci, c, r*0.8, [[0.1,-1],[-0.55,-0.1],[-0.05,-0.1],[-0.3,1],[0.7,0.05],[0.15,0.05]], Color("#ffd23f"))
+	if eco:
+		_cw_arrow(ci, c, r*0.8, PI*0.2, PI*1.25, col, 3.0)
+
+
+static func _chart(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	ci.draw_line(c + Vector2(-r*0.72,r*0.55), c + Vector2(r*0.72,-r*0.55), col, 5.0)
+	ci.draw_line(c + Vector2(r*0.38,-r*0.68), c + Vector2(r*0.72,-r*0.55), col, 5.0)
+	ci.draw_line(c + Vector2(r*0.72,-r*0.55), c + Vector2(r*0.58,-r*0.15), col, 5.0)
+	_text(ci, "$", c + Vector2(-r*0.35,-r*0.35), int(r*0.55), Color.WHITE)
+
+
+static func _tools(ci: CanvasItem, c: Vector2, r: float, col: Color, id: String) -> void:
+	ci.draw_line(c + Vector2(-r*0.55,-r*0.55), c + Vector2(r*0.55,r*0.55), col, 7.0)
+	ci.draw_line(c + Vector2(r*0.55,-r*0.55), c + Vector2(-r*0.55,r*0.55), col, 7.0)
+	_disc(ci, c, r*0.22, Style.GOLD)
+	if id == "wear":
+		ci.draw_line(c, c + Vector2(r*0.68,r*0.05), Style.PINK, 5.0)
+
+
+static func _brake(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	_disc(ci, c, r*0.62, col)
+	ci.draw_arc(c, r*0.45, 0.0, TAU, 30, Style.LINE, 6.0)
+	ci.draw_line(c, c + Vector2(0,-r*0.42), Color.WHITE, 3.0)
+	_poly(ci, c + Vector2(-r*0.2,r*0.5), r*0.38, [[-0.9,0],[0.5,-0.4],[0.9,0.4],[-0.5,0.7]], Style.GOLD)
+
+
+static func _bolt_chip(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	_disc(ci, c + Vector2(-r*0.1,r*0.12), r*0.55, col)
+	_poly(ci, c + Vector2(r*0.3,-r*0.2), r*0.55, [[0.2,-1],[-0.6,-0.1],[0,-0.1],[-0.2,1],[0.7,0.1],[0.15,0.1]], Color("#ffd23f"))
+
+
+static func _carrot(ci: CanvasItem, c: Vector2, r: float, col: Color, double: bool) -> void:
+	_poly(ci, c, r*0.72, [[-0.5,-0.55],[0.55,-0.55],[0.18,0.95],[-0.18,0.95]], Color("#a98bff") if not double else Color("#ffd23f"))
+	for i in [-1,0,1]:
+		ci.draw_line(c + Vector2(i*r*0.16,-r*0.45), c + Vector2(i*r*0.26-r*0.12,-r), Color("#35c25f"), 5.0)
+	if double:
+		_text(ci, "2×", c, int(r*0.42), Color.WHITE)
+
+
+static func _fallback_semantic(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -> void:
+	if "boss" in id:
+		_boss_icon(ci, c, r, col, id)
+	elif "bonus" in id or "show" in id or "flip" in id:
+		_star_wheel(ci, c, r, col)
+	elif "shop" in id or "customer" in id or "buy" in id:
+		_bag(ci, c, r, col, "$")
+	else:
+		_coverage(ci, c, r, col, 5)
 
 
 static func _stake(ci: CanvasItem, c: Vector2, r: float, level: int) -> void:

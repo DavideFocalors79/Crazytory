@@ -88,6 +88,7 @@ var round_scale_condition_met := false
 var round_two_numbers_condition_met := false
 var round_even_only_condition_met := false
 var round_six_bet_nonwin := false
+var round_cashout_rows: Array = []
 var ante_single_slot := true
 var ante_had_consumable := false
 var ante_bet_types: Dictionary = {}
@@ -147,6 +148,7 @@ func new_run(wheel: String = "normal", stake_level: int = 0) -> void:
 	round_two_numbers_condition_met = false
 	round_even_only_condition_met = false
 	round_six_bet_nonwin = false
+	round_cashout_rows = []
 	next_reroll_free = false
 	shop_buys_this_visit = 0
 	purchases_since_free_joker = 0
@@ -478,6 +480,13 @@ func grant_random_consumable(kind: String = "") -> bool:
 	return true
 
 
+func add_round_money(amount: int, source: String) -> void:
+	if amount <= 0 or source == "":
+		return
+	money += amount
+	round_cashout_rows.append({"n": source, "v": amount})
+
+
 ## Ritorna un messaggio d'errore, oppure "" se la puntata è stata piazzata.
 func add_bet(k: String) -> String:
 	var lf := left()
@@ -582,6 +591,7 @@ func to_dict() -> Dictionary:
 			"round_two_numbers_condition_met": round_two_numbers_condition_met,
 			"round_even_only_condition_met": round_even_only_condition_met,
 			"round_six_bet_nonwin": round_six_bet_nonwin,
+			"round_cashout_rows": round_cashout_rows,
 			"ante_single_slot": ante_single_slot, "ante_had_consumable": ante_had_consumable,
 			"ante_bet_types": ante_bet_types,
 			"next_reroll_free": next_reroll_free, "shop_buys_this_visit": shop_buys_this_visit,
@@ -662,6 +672,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	g.round_two_numbers_condition_met = bool(t.get("round_two_numbers_condition_met", false))
 	g.round_even_only_condition_met = bool(t.get("round_even_only_condition_met", false))
 	g.round_six_bet_nonwin = bool(t.get("round_six_bet_nonwin", false))
+	g.round_cashout_rows = Array(t.get("round_cashout_rows", []))
 	g.ante_single_slot = bool(t.get("ante_single_slot", true))
 	g.ante_had_consumable = bool(t.get("ante_had_consumable", false))
 	g.ante_bet_types = _ints(t.get("ante_bet_types", {}))

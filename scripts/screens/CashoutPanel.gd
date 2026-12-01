@@ -37,7 +37,7 @@ func run(gs: GameState, rows: Array) -> int:
 	var info := VBoxContainer.new()
 	info.add_theme_constant_override("separation", 0)
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	info.add_child(Style.label("Ante %d · %s" % [gs.b / 3 + 1, GameData.NAMES[gs.b % 3]], 20, Style.TXT, true))
+	info.add_child(Style.label("Ante %d/%s · %s" % [gs.b / 3 + 1, "∞" if gs.endless else "8", GameData.NAMES[gs.b % 3]], 20, Style.TXT, true))
 	info.add_child(Style.label("%d punti su %d" % [gs.pts, gs.target()], 16, Style.MUTED))
 	head.add_child(info)
 

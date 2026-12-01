@@ -180,6 +180,13 @@ static func joker_card(j: Dictionary) -> Dictionary:
 
 ## Riusa gli emblemi base per i jolly correlati, senza introdurre asset esterni.
 static func joker_emblem(id: String) -> String:
+	var is_base := false
+	for j in JOKERS:
+		if j["id"] == id:
+			is_base = true
+			break
+	if not is_base:
+		return id
 	var maps := {
 		"two_faces": "seg_2", "five_fold": "seg_5", "perfect_ten": "seg_10",
 		"number_hunter_c": "focus", "specialist": "focus", "rising_scale": "top5",

@@ -12,6 +12,9 @@ var glow := false:
 		set_process(v)
 		queue_redraw()
 var _t := 0.0
+var _last_sector := -1
+var spinning := false
+var result_index := -1
 
 
 class Disc extends Control:
@@ -34,7 +37,15 @@ class Disc extends Control:
 			for s in 9:
 				var ang := from + a * s / 8.0
 				pts.append(c + Vector2(cos(ang), sin(ang)) * r)
-			draw_colored_polygon(pts, GameData.SEG[key]["col"])
+			var col: Color = GameData.SEG[key]["col"]
+			var light := col.lightened(0.12 if i % 2 == 0 else 0.03)
+			draw_colored_polygon(pts, light)
+			# fascia interna più scura: dà profondità senza separare la ruota dal layout.
+			var inner_pts := PackedVector2Array([c])
+			for s in 9:
+				var ang := from + a * s / 8.0
+				inner_pts.append(c + Vector2(cos(ang), sin(ang)) * r * 0.34)
+			draw_colored_polygon(inner_pts, col.darkened(0.13))
 			draw_polyline(pts + PackedVector2Array([c]), Color("#14082e"), 1.5)
 			draw_set_transform(c, (i + 0.5) * a, Vector2.ONE)
 			SegIcon.paint(self, key, Vector2(0, -r + 34.0 * k), 30.0 * k, Color("#1a0838"))
@@ -53,10 +64,22 @@ class Disc extends Control:
 
 
 class Pointer extends Control:
+	var kick := 0.0:
+		set(v):
+			kick = v
+			queue_redraw()
+	var glow := 0.0
+
 	func _draw() -> void:
 		var cx := size.x / 2.0
-		draw_colored_polygon(PackedVector2Array([Vector2(cx - 13, -8), Vector2(cx + 13, -8), Vector2(cx, 18)]), Color(0, 0, 0, 0.55))
-		draw_colored_polygon(PackedVector2Array([Vector2(cx - 13, -10), Vector2(cx + 13, -10), Vector2(cx, 16)]), Style.PINK)
+		draw_set_transform(Vector2(cx, 8.0), kick, Vector2.ONE)
+		if glow > 0.0:
+			draw_circle(Vector2(0, 8), 28.0 * glow, Color(1.0, 0.82, 0.2, 0.22 * glow))
+		var outline := PackedVector2Array([Vector2(-17, -10), Vector2(17, -10), Vector2(0, 24)])
+		draw_colored_polygon(outline, Style.LINE)
+		draw_colored_polygon(PackedVector2Array([Vector2(-12, -7), Vector2(12, -7), Vector2(0, 18)]), Style.PINK)
+		draw_line(Vector2(-7, -4), Vector2(0, 10), Color(1, 1, 1, 0.6), 2.0)
+		draw_circle(Vector2(0, -4), 3.5, Style.GOLD)
 
 
 func _init() -> void:
@@ -70,7 +93,7 @@ func _init() -> void:
 	pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(pointer)
 	resized.connect(func() -> void: disc.pivot_offset = size / 2.0)
-	set_process(false)
+	set_process(true)
 
 
 func _draw() -> void:
@@ -83,10 +106,25 @@ func _draw() -> void:
 	draw_circle(c + Vector2(0, 8), r + 9.0, Style.SHADOW)
 	draw_circle(c, r + 9.0, Style.GOLD)
 	draw_circle(c, r + 5.0, Style.LINE)
+	for i in 36:
+		var ang := TAU * i / 36.0
+		var on := ((i + int(_t * (18.0 if spinning else 4.0))) % 2 == 0)
+		draw_circle(c + Vector2(cos(ang), sin(ang)) * (r + 4.0), 2.3, Color("#fff1aa") if on else Color("#735f2c"))
 
 
 func _process(delta: float) -> void:
 	_t += delta
+	if spinning and not disc.slots.is_empty():
+		var n := disc.slots.size()
+		var sector := int(fposmod(-disc.rotation, TAU) / (TAU / n)) % n
+		if sector != _last_sector:
+			_last_sector = sector
+			pointer.kick = -0.22
+			var t := create_tween()
+			t.tween_property(pointer, "kick", 0.0, 0.18).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+			pointer.glow = 1.0
+		pointer.glow = move_toward(pointer.glow, 0.0, delta * 7.0)
+	pointer.queue_redraw()
 	queue_redraw()
 
 
@@ -108,5 +146,23 @@ func highlight(index: int) -> void:
 
 
 func spin_to(deg: float, secs: float = 4.0) -> void:
+	spinning = true
+	result_index = -1
+	_last_sector = -1
+	pivot_offset = size / 2.0
+	create_tween().tween_property(self, "scale", Vector2(1.035, 1.035), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var t := create_tween()
 	t.tween_property(disc, "rotation_degrees", deg, secs).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	# Il fermo si avvicina: piccolo zoom senza spostare l'interfaccia, poi ritorno netto.
+	t.parallel().tween_property(self, "scale", Vector2(1.07, 1.07), 0.65).set_delay(maxf(0.0, secs - 0.85)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	t.tween_callback(_finish_spin)
+
+
+func _finish_spin() -> void:
+	spinning = false
+	pointer.kick = -0.34
+	pointer.glow = 1.0
+	var t := create_tween().set_parallel(true)
+	t.tween_property(pointer, "kick", 0.0, 0.4).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	t.tween_property(pointer, "glow", 0.0, 0.5)
+	t.tween_property(self, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

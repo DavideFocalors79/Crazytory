@@ -429,7 +429,7 @@ func _spin(free: bool = false) -> void:
 	if top_key != "" and not gs.bets.has(top_key):
 		_record("unbet_top")
 		if gs.has_joker("safe_top"):
-			gs.money += 1
+			gs.add_round_money(1, "Top Slot Assicurato")
 		gs.round_hit_unbet_spin = true
 	if gs.has_joker("lure") and gs.top.size() > 0:
 		var kk: String = gs.top.keys()[0]
@@ -564,7 +564,7 @@ func _resolve(k: String, landed_index: int = -1) -> void:
 	if gs.has_joker("minimum_cover") and gs.bets.size() >= 4:
 		gs.chips += 5 * (gs.bets.size() - 1)
 	if gs.has_joker("tip"):
-		gs.money += 1
+		gs.add_round_money(1, "Mancia")
 	var lvl_txt := " Liv.%d" % lvl if lvl > 0 else ""
 	_msg("%s%s: %d × %s%s = +%d punti%s" % [nm, lvl_txt, st, Style.fmt(m), (" × %.2f" % jm) if jm > 1.0 else "", win, (" · perso %d" % lost) if lost > 0 else ""])
 	_track_win(k, win)
@@ -712,9 +712,9 @@ func _track_win(k: String, win: int) -> void:
 		_record("pa_wins") if k == "PA" else 0
 		_record("ct_wins") if k == "CT" else 0
 		if gs.has_joker("coin_collector") and k == "CF":
-			gs.money += 3
+			gs.add_round_money(3, "Collezionista di Monete")
 		if gs.has_joker("gold_ticket"):
-			gs.money += 2
+			gs.add_round_money(2, "Biglietto Dorato")
 		_record("cf_win_rich") if k == "CF" and gs.money >= 20 else 0
 		_record("ct_wins_run15") if k == "CT" and int(gs.run_bonus_types.get("CT", 0)) >= 15 else 0
 		_record("three_bonus_streak") if gs.consecutive_bonus_wins >= 3 else 0
@@ -787,26 +787,37 @@ func _round_won() -> void:
 	confetti.burst(Vector2(size.x / 2.0, size.y * 0.55))
 	await Style.sleep(self, 1.2)
 
-	var rows: Array = [{"n": "Round %s" % GameData.NAMES[gs.b % 3], "v": [3, 4, 5][gs.b % 3]}]
+	var cash_rows: Array = [{"n": "Round %s" % GameData.NAMES[gs.b % 3], "v": [3, 4, 5][gs.b % 3]}]
+	var deferred_total := int(cash_rows[0]["v"])
 	if gs.has_joker("rich"):
-		rows.append({"n": "Banchiere", "v": mini(5, floori(gs.chips / 100.0))})
-	var panel := CashoutPanel.new()
-	overlay.show_content(panel)
-	var total: int = await panel.run(gs, rows)
-	overlay.close()
-
-	gs.money += total
+		var rich_gain := mini(5, floori(gs.chips / 100.0))
+		if rich_gain > 0:
+			cash_rows.append({"n": "Banchiere", "v": rich_gain})
+			deferred_total += rich_gain
+	cash_rows.append_array(gs.round_cashout_rows)
 	if gs.has_joker("restructuring") and gs.b % 3 == 2:
-		gs.money += 5
+		cash_rows.append({"n": "Ristrutturazione", "v": 5})
+		deferred_total += 5
 	if gs.has_joker("wear"):
-		gs.money += 5
+		cash_rows.append({"n": "Usura", "v": 5})
+		deferred_total += 5
 	# Ricompense economiche condizionate dal round appena completato.
 	if gs.has_joker("energy_saving") and gs.chips * 2 >= gs.round_start_chips:
-		gs.money += 2
+		cash_rows.append({"n": "Risparmio Energetico", "v": 2})
+		deferred_total += 2
 	if gs.has_joker("patience") and gs.round_spins >= 6:
-		gs.money += 2
+		cash_rows.append({"n": "Pazienza", "v": 2})
+		deferred_total += 2
 	if gs.has_joker("miracle") and gs.pts * 2 >= gs.target() * 3:
-		gs.money += 3
+		cash_rows.append({"n": "Miracolo", "v": 3})
+		deferred_total += 3
+	var panel := CashoutPanel.new()
+	overlay.show_content(panel)
+	await panel.run(gs, cash_rows)
+	overlay.close()
+	# Le righe di round_cashout_rows sono già state accreditate nel round; qui
+	# aggiungiamo solo premio base e ricompense calcolate a fine round.
+	gs.money += deferred_total
 	# Carota Viola: 20% di deteriorarsi alla fine del round.
 	if "violet_carrot" in gs.jokers and not gs.violet_break_checked and randf() < 0.2:
 		gs.jokers.erase("violet_carrot")
@@ -1007,7 +1018,7 @@ func _trigger_seal(index: int) -> void:
 		"cyan":
 			gs.grant_random_consumable("hanafuda")
 		"gold":
-			gs.money += 5
+			gs.add_round_money(5, "Sigillo Oro · spicchio %d" % (index + 1))
 	# Mantiene visibile il nuovo consumabile e l'importo senza aspettare il prossimo render.
 	_render()
 
