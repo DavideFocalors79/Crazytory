@@ -40,7 +40,11 @@ func _input(e: InputEvent) -> void:
 	# Un picker modale (Hanafuda) gestisce lui stesso touch e click sulla ruota.
 	# Non iniziare l'inerzia dello scroll in quel caso.
 	var hovered := get_viewport().gui_get_hovered_control()
-	if hovered != null and (hovered is SealPicker or _ancestor_named(hovered, "SealPicker")):
+	if hovered != null and (
+		hovered is LineEdit
+		or hovered is SealPicker
+		or _ancestor_named(hovered, "SealPicker")
+	):
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:

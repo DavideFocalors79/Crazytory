@@ -6,7 +6,6 @@ signal start_game(snapshot: Dictionary)
 
 var status: Label
 var name_edit: LineEdit
-var server_edit: LineEdit
 var code_edit: LineEdit
 var players_box: VBoxContainer
 var action: HBoxContainer
@@ -20,6 +19,7 @@ var join_btn: PixelButton
 var ready_btn: PixelButton
 var start_btn: PixelButton
 var available_wheels: Array[String] = []
+var web_inputs_ready := false
 
 
 func _ready() -> void:
@@ -33,32 +33,38 @@ func _ready() -> void:
 	add_child(margin)
 	var scroll := FlickScroll.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.custom_minimum_size.x = 500
+	scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	margin.add_child(scroll)
 	main_panel = VBoxContainer.new()
-	main_panel.custom_minimum_size.x = 500
-	main_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	main_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main_panel.add_theme_constant_override("separation", 12)
 	scroll.add_child(main_panel)
 	main_panel.add_child(Style.title("Multiplayer P2P"))
 	status = Style.wrapped("Crea una stanza o inserisci il codice. PeerJS serve solo a trovare l'altro dispositivo; dopo la connessione il gioco passa direttamente via WebRTC.", 15, Style.MUTED)
-	status.custom_minimum_size.x = 464
 	main_panel.add_child(status)
 
 	name_edit = LineEdit.new()
 	_row("Nome", name_edit, "Giocatore")
-	server_edit = LineEdit.new()
 	code_edit = LineEdit.new()
 	_row("Codice stanza", code_edit, "")
 	code_edit.max_length = 6
 	name_edit.max_length = 24
 	name_edit.focus_mode = Control.FOCUS_ALL
 	code_edit.focus_mode = Control.FOCUS_ALL
-	server_edit.focus_mode = Control.FOCUS_ALL
 	name_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_DEFAULT
-	code_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_DEFAULT
+	code_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	code_edit.text_changed.connect(func(text: String) -> void:
-		code_edit.text = text.to_upper())
-	server_edit = LineEdit.new()
+		var digits := ""
+		for i in text.length():
+			var ch := text.substr(i, 1)
+			if "0123456789".contains(ch):
+				digits += ch
+		if digits != text:
+			code_edit.text = digits
+	)
+	_setup_web_inputs()
 
 	wheel_selector = OptionButton.new()
 	var wi := 0
@@ -123,6 +129,160 @@ func _ready() -> void:
 	_render()
 
 
+func _process(_delta: float) -> void:
+	if not web_inputs_ready:
+		return
+	var raw: String = JavaScriptBridge.eval(
+		"window.crazytoryWebInput ? crazytoryWebInput.read() : '{}'"
+	)
+	var values = JSON.parse_string(raw)
+	if not values is Dictionary:
+		return
+	var active := str(values.get("active", ""))
+	var current: Dictionary = values.get("values", {})
+	if active == "name":
+		_apply_web_text(name_edit, str(current.get("name", name_edit.text)))
+	elif active == "code":
+		_apply_web_text(code_edit, str(current.get("code", code_edit.text)).left(6))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and web_inputs_ready:
+		JavaScriptBridge.eval("window.crazytoryWebInput && crazytoryWebInput.close()")
+
+
+func _setup_web_inputs() -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.eval("""
+	(() => {
+		if (window.crazytoryWebInput) return;
+		const api = { values: {name: "", code: ""}, active: "", nodes: {}, enabled: true };
+		function node(kind) {
+			let input = api.nodes[kind];
+			if (input && input.isConnected) return input;
+			input = document.createElement("input");
+			input.id = `crazytory-web-input-${kind}`;
+			input.autocomplete = "off";
+			input.spellcheck = false;
+			input.style.cssText = "position:fixed;z-index:10000;opacity:0.01;" +
+				"background:transparent;color:transparent;border:0;outline:0;" +
+				"caret-color:transparent;font-size:24px;padding:0;pointer-events:auto";
+			input.addEventListener("focus", () => api.active = kind);
+			input.addEventListener("input", () => {
+				let value = input.value;
+				if (kind === "code") value = value.replace(/[^0-9]/g, "").slice(0, 6);
+				api.values[kind] = input.value = value;
+			});
+			document.body.appendChild(input);
+			api.nodes[kind] = input;
+			return input;
+		}
+		api.rects = {};
+		api.place = (kind, value, rect, mode, maxLength) => {
+			const input = node(kind);
+			const canvas = document.querySelector("canvas");
+			const box = canvas ? canvas.getBoundingClientRect() : {
+				left: 0, top: 0, width: innerWidth, height: innerHeight
+			};
+			input.type = "text";
+			input.inputMode = mode;
+			input.maxLength = maxLength;
+			input.value = api.values[kind] = value;
+			input.style.left = `${box.left + rect.x * box.width}px`;
+			input.style.top = `${box.top + rect.y * box.height}px`;
+			input.style.width = `${Math.max(1, rect.w * box.width)}px`;
+			input.style.height = `${Math.max(1, rect.h * box.height)}px`;
+			input.style.display = api.enabled ? "block" : "none";
+			api.rects[kind] = {rect, mode, maxLength};
+		};
+		api.focus = (kind, value, rect, mode, maxLength) => {
+			api.place(kind, value, rect, mode, maxLength);
+			const input = api.nodes[kind];
+			input.focus({preventScroll: true});
+			try { input.setSelectionRange(input.value.length, input.value.length); } catch (_) {}
+		};
+		api.read = () => JSON.stringify({active: api.active, values: api.values});
+		api.setEnabled = (enabled) => {
+			api.enabled = enabled;
+			for (const input of Object.values(api.nodes)) {
+				input.disabled = !enabled;
+				input.style.display = enabled ? "block" : "none";
+			}
+		};
+		api.close = () => {
+			for (const input of Object.values(api.nodes)) input.remove();
+			api.nodes = {};
+			delete window.crazytoryWebInput;
+		};
+		const reposition = () => {
+			for (const [kind, saved] of Object.entries(api.rects)) {
+				api.place(kind, api.values[kind], saved.rect, saved.mode, saved.maxLength);
+			}
+		};
+		addEventListener("resize", reposition);
+		visualViewport?.addEventListener("resize", reposition);
+		window.crazytoryWebInput = api;
+	})();
+	""")
+	name_edit.focus_entered.connect(_focus_web_name)
+	code_edit.focus_entered.connect(_focus_web_code)
+	web_inputs_ready = true
+	set_process(true)
+	call_deferred("_refresh_web_input_positions")
+
+
+func _place_web_inputs() -> void:
+	_place_web_input("name", name_edit, "text", 24)
+	_place_web_input("code", code_edit, "numeric", 6)
+
+
+func _refresh_web_input_positions() -> void:
+	await get_tree().process_frame
+	_place_web_inputs()
+	await get_tree().create_timer(0.45).timeout
+	if is_inside_tree():
+		_place_web_inputs()
+
+
+func _focus_web_name() -> void:
+	_focus_web_input("name", name_edit, "text", 24)
+
+
+func _focus_web_code() -> void:
+	_focus_web_input("code", code_edit, "numeric", 6)
+
+
+func _place_web_input(kind: String, edit: LineEdit, mode: String, max_length: int) -> void:
+	_call_web_input("place", kind, edit, mode, max_length)
+
+
+func _focus_web_input(kind: String, edit: LineEdit, mode: String, max_length: int) -> void:
+	_call_web_input("focus", kind, edit, mode, max_length)
+
+
+func _call_web_input(method: String, kind: String, edit: LineEdit, mode: String, max_length: int) -> void:
+	if not web_inputs_ready:
+		return
+	var viewport_size := get_viewport_rect().size
+	var global_rect := edit.get_global_rect()
+	var normalized := {
+		"x": global_rect.position.x / viewport_size.x,
+		"y": global_rect.position.y / viewport_size.y,
+		"w": global_rect.size.x / viewport_size.x,
+		"h": global_rect.size.y / viewport_size.y,
+	}
+	JavaScriptBridge.eval(
+		"window.crazytoryWebInput.%s(%s,%s,%s,%s,%d)" %
+		[method, JSON.stringify(kind), JSON.stringify(edit.text), JSON.stringify(normalized), JSON.stringify(mode), max_length]
+	)
+
+
+func _apply_web_text(edit: LineEdit, value: String) -> void:
+	if edit.text != value:
+		edit.text = value
+
+
 func _row(label: String, edit: LineEdit, value: String) -> void:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", Style.box(Color("#1e2b2d"), Style.LINE, 0, 10, 2, Style.SHADOW, 12, 8))
@@ -182,8 +342,13 @@ func _render() -> void:
 	start_btn.visible = in_room and Multiplayer.is_host
 	create_btn.set_enabled(not in_room)
 	join_btn.set_enabled(not in_room)
+	name_edit.editable = not in_room
+	code_edit.editable = not in_room
+	wheel_selector.disabled = in_room
 	difficulty_selector.disabled = in_room
 	mode_selector.disabled = in_room
+	if web_inputs_ready:
+		JavaScriptBridge.eval("window.crazytoryWebInput && crazytoryWebInput.setEnabled(%s)" % str(not in_room).to_lower())
 	for ch in players_box.get_children():
 		players_box.remove_child(ch)
 		ch.queue_free()
