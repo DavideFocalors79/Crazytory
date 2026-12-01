@@ -105,6 +105,7 @@ func _gui_input(e: InputEvent) -> void:
 		if e.pressed:
 			_press = e.position
 		elif e.position.distance_to(_press) < 14.0 and Rect2(Vector2.ZERO, size).has_point(e.position):
+			Audio.play_sfx("click")
 			clicked.emit()
 			if selectable:
 				set_selected(not selected)

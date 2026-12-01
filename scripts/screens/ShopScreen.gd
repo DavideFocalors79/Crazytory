@@ -216,6 +216,7 @@ func _buy_cons(id: String) -> void:
 	gs.money -= price
 	gs.add_consumable(id)
 	gs.offer_cons.erase(id)
+	Audio.play_sfx("buy")
 	note = ""
 	_redo()
 
@@ -225,6 +226,7 @@ func _take_reward() -> void:
 		return
 	gs.add_consumable(gs.boss_reward)
 	gs.boss_reward = ""
+	Audio.play_sfx("bonus")
 	note = ""
 	_redo()
 
@@ -261,6 +263,7 @@ func _buy(id: String) -> void:
 		return
 	gs.money -= price
 	gs.jokers.append(id)
+	Audio.play_sfx("buy")
 	gs.offer_jokers = gs.offer_jokers.filter(func(o: Dictionary) -> bool: return o["id"] != id)
 	_redo()
 
@@ -279,6 +282,7 @@ func _upgrade(id: String, price: int) -> void:
 		gs.start += 25
 	elif id == "slot":
 		gs.joker_slots += 1
+	Audio.play_sfx("buy")
 	_redo()
 
 

@@ -101,6 +101,7 @@ func _make_menu() -> Control:
 	m.play.connect(func() -> void: go(_make_new_game))
 	m.resume.connect(_resume)
 	m.collection.connect(func() -> void: go(_make_collection))
+	m.settings.connect(func() -> void: go(_make_settings))
 	m.quit.connect(func() -> void: get_tree().quit())
 	return m
 
@@ -114,6 +115,12 @@ func _make_new_game() -> Control:
 
 func _make_collection() -> Control:
 	var s := CollectionScreen.new()
+	s.back.connect(func() -> void: go(_make_menu))
+	return s
+
+
+func _make_settings() -> Control:
+	var s := SettingsScreen.new()
 	s.back.connect(func() -> void: go(_make_menu))
 	return s
 

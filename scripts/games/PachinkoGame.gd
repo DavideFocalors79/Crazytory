@@ -197,9 +197,11 @@ func run(_gs: GameState) -> int:
 		board.drop()
 		msg.text = "La pallina cade…"
 		var b: int = await board.landed
+		Audio.play_sfx("wheel_land")
 		var val = board.slots[b]
 		if val is String:
 			board.double_slots()
+			Audio.play_sfx("double")
 			msg.text = "DOUBLE! I valori raddoppiano e la pallina cade ancora."
 			await Style.sleep(self, 1.4)
 			continue

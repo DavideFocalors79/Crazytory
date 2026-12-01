@@ -159,6 +159,7 @@ func run(_gs: GameState) -> int:
 	for c in _cells:
 		c.make_target()
 	var idx: int = await chosen
+	Audio.play_sfx("pick")
 
 	for c in _cells:
 		c.mode = "hit" if c.index == idx else "miss"
@@ -175,6 +176,7 @@ func run(_gs: GameState) -> int:
 	rv.tween_property(hit, "scale", Vector2(1.6, 1.6), 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await rv.finished
 	_hint.text = "Hai colpito %d×" % values[idx]
+	Audio.play_sfx("win", 1.0, -11.0)
 
 	var ok := Style.cta("Continua")
 	add_child(ok)

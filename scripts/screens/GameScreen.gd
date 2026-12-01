@@ -343,9 +343,11 @@ func _spin() -> void:
 	var a := 360.0 / n
 	var ctr := (i + 0.5) * a + (randf() - 0.5) * a * 0.7
 	cur = cur - fposmod(cur, 360.0) + 360.0 * 6.0 + (360.0 - ctr)
+	Audio.play_sfx("wheel_spin")
 	wheel.spin_to(cur)
 	_msg("Il tarocco guida la ruota…" if rigged else "Si gira…")
 	await Style.sleep(self, 4.2)
+	Audio.play_sfx("wheel_land")
 	wheel.glow = false
 	await _resolve(gs.slots[i])
 	busy = false
@@ -364,6 +366,7 @@ func _resolve(k: String) -> void:
 		gs.chips += ins
 	if st == 0:
 		gs.streak = 0
+		Audio.play_sfx("lose", 1.0, -9.0)
 		_msg("Uscito %s. Perso %d%s." % [nm, lost, " (rimborso %d)" % ins if ins > 0 else ""])
 		gs.clear_bets()
 		_render()
@@ -401,6 +404,7 @@ func _resolve(k: String) -> void:
 
 
 func _play_bonus(k: String) -> int:
+	Audio.play_sfx("bonus")
 	var game: Control
 	match k:
 		"CF": game = CoinFlipGame.new()
@@ -418,6 +422,7 @@ func _after() -> void:
 	if gs.pts >= gs.target():
 		await _round_won()
 	elif gs.chips < 1:
+		Audio.play_sfx("lose")
 		SaveData.clear_run()
 		_end_screen("Bancarotta", "Hai finito i chip al round %d su 24." % (gs.b + 1), false)
 	else:
@@ -426,6 +431,7 @@ func _after() -> void:
 
 func _round_won() -> void:
 	busy = true
+	Audio.play_sfx("win")
 	if gs.b == 23:
 		_victory()
 		return
@@ -543,6 +549,7 @@ func _pause() -> void:
 # ---------------------------------------------------------------- effetti
 
 func _fx(win: int) -> void:
+	Audio.play_sfx("win", 1.0 + minf(float(win) / 2000.0, 0.2), -10.0)
 	score_label.pivot_offset = score_label.size / 2.0
 	var t := create_tween()
 	t.tween_property(score_label, "scale", Vector2(1.35, 1.35), 0.17)

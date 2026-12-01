@@ -16,6 +16,10 @@ var font_px := 16
 var raise := 0
 
 
+func _ready() -> void:
+	pressed.connect(func() -> void: Audio.play_sfx("click"))
+
+
 static func make(t: String, opts: Dictionary = {}) -> PixelButton:
 	var b := PixelButton.new()
 	b.text = t

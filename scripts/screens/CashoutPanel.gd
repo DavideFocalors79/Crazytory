@@ -79,4 +79,5 @@ func run(gs: GameState, rows: Array) -> int:
 	await Style.sleep(self, 0.3)
 	btn.set_enabled(true)
 	await btn.pressed
+	Audio.play_sfx("buy")
 	return total

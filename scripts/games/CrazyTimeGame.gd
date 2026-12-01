@@ -56,18 +56,22 @@ func run(gs: GameState) -> int:
 		var landing := randi() % vals.size()
 		hint.text = "La ruota gira…"
 		_set_results(wheel, true)
+		Audio.play_sfx("wheel_spin")
 		await wheel.spin_to(ch, landing)
+		Audio.play_sfx("wheel_land")
 		_set_results(wheel, false)
 		var v = wheel.value_at(ch)
 		if v is String:
 			var m := 2 if v == "D" else 3
 			hint.text = "%s! I valori della ruota si moltiplicano per %d e si gira ancora." % ["DOPPIO" if m == 2 else "TRIPLO", m]
+			Audio.play_sfx("double")
 			await Style.sleep(self, 0.8)
 			await wheel.apply_multiplier(m)
 			_set_results(wheel, false)
 			await Style.sleep(self, 0.7)
 			continue
 		hint.text = "La tua freccia paga %d×" % v
+		Audio.play_sfx("win", 1.0, -10.0)
 		var ok := Style.cta("Continua")
 		add_child(ok)
 		await ok.pressed

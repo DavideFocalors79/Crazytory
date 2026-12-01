@@ -5,6 +5,7 @@ extends Control
 signal play
 signal resume
 signal collection
+signal settings
 signal quit
 
 
@@ -57,6 +58,10 @@ func _ready() -> void:
 	var quit_btn := Style.big("Esci", Style.RED, 20, 56)
 	quit_btn.pressed.connect(func() -> void: quit.emit())
 	row.add_child(quit_btn)
+
+	var settings_btn := Style.big("Impostazioni", Style.PANEL, 18, 48)
+	settings_btn.pressed.connect(func() -> void: settings.emit())
+	col.add_child(settings_btn)
 
 	var ver := Style.label("Crazytory · prototipo", 13, Style.MUTED)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
