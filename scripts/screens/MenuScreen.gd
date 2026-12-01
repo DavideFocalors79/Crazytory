@@ -15,17 +15,38 @@ func _ready() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
-	var col := VBoxContainer.new()
-	col.custom_minimum_size.x = 380
-	col.add_theme_constant_override("separation", 14)
-	center.add_child(col)
+	var desktop := Style.is_desktop()
+	var col: BoxContainer
+	var showcase: VBoxContainer
+	var actions: VBoxContainer
+	if desktop:
+		var row := HBoxContainer.new()
+		row.custom_minimum_size.x = 820
+		row.add_theme_constant_override("separation", 48)
+		center.add_child(row)
+		showcase = VBoxContainer.new()
+		showcase.custom_minimum_size.x = 380
+		showcase.add_theme_constant_override("separation", 14)
+		row.add_child(showcase)
+		actions = VBoxContainer.new()
+		actions.custom_minimum_size.x = 380
+		actions.add_theme_constant_override("separation", 12)
+		row.add_child(actions)
+		col = row
+	else:
+		actions = VBoxContainer.new()
+		actions.custom_minimum_size.x = 380
+		actions.add_theme_constant_override("separation", 14)
+		center.add_child(actions)
+		showcase = actions
+		col = actions
 
-	col.add_child(Logo.new())
+	showcase.add_child(Logo.new())
 
 	# ventaglio di carte dietro ai pulsanti
 	var fan := Control.new()
 	fan.custom_minimum_size = Vector2(380, 190)
-	col.add_child(fan)
+	showcase.add_child(fan)
 	var ids := ["lucky", "hat", "coin"]
 	for i in 3:
 		var c := Card.make(GameData.joker_card(GameData.joker(ids[i])), Vector2(104, 140))
@@ -40,19 +61,19 @@ func _ready() -> void:
 	var cont := Style.big("Continua", Style.GREEN, 24, 60)
 	cont.set_enabled(has_save)
 	cont.pressed.connect(func() -> void: resume.emit())
-	col.add_child(cont)
+	actions.add_child(cont)
 	if has_save:
 		var sub := Style.label(SaveData.run_summary(), 14, Style.MUTED)
 		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col.add_child(sub)
+		actions.add_child(sub)
 
 	var new_game := Style.big("Nuova partita", Style.CYAN, 26, 68)
 	new_game.pressed.connect(func() -> void: play.emit())
-	col.add_child(new_game)
+	actions.add_child(new_game)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	col.add_child(row)
+	actions.add_child(row)
 	var coll := Style.big("Collezione", Style.ORANGE, 20, 56)
 	coll.pressed.connect(func() -> void: collection.emit())
 	row.add_child(coll)
@@ -62,12 +83,12 @@ func _ready() -> void:
 
 	var settings_btn := Style.big("Impostazioni", Style.PANEL, 18, 48)
 	settings_btn.pressed.connect(func() -> void: settings.emit())
-	col.add_child(settings_btn)
+	actions.add_child(settings_btn)
 	var mp_btn := Style.big("Multiplayer", Style.PURPLE, 18, 48)
 	mp_btn.pressed.connect(func() -> void: open_multiplayer.emit())
-	col.add_child(mp_btn)
+	actions.add_child(mp_btn)
 
 	var ver := Style.label("Crazytory · prototipo", 13, Style.MUTED)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ver.add_theme_constant_override("line_spacing", 0)
-	col.add_child(ver)
+	actions.add_child(ver)

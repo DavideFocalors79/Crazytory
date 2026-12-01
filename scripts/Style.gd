@@ -23,6 +23,18 @@ const ORANGE := Color("#ff9a2e")
 const RED := Color("#fe5f55")
 
 static var _fonts: Dictionary = {}
+static var _desktop: int = -1
+
+
+static func is_desktop() -> bool:
+	if _desktop < 0:
+		if OS.has_feature("web"):
+			_desktop = 1 if str(JavaScriptBridge.eval(
+				"(matchMedia('(pointer: fine)').matches && innerWidth >= 900) ? '1' : '0'"
+			)) == "1" else 0
+		else:
+			_desktop = 1 if OS.has_feature("pc") else 0
+	return _desktop == 1
 
 
 ## Font del gioco: Pixelify Sans per i testi, Rubik (solo cifre e × + % $ . : /) per i numeri.

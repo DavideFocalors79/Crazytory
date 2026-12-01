@@ -26,11 +26,20 @@ func _ready() -> void:
 	margin.add_theme_constant_override("margin_top", 30)
 	margin.add_theme_constant_override("margin_bottom", 24)
 	add_child(margin)
+	var root := VBoxContainer.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 12)
+	margin.add_child(root)
+	var scroll := FlickScroll.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 14
+	root.add_child(scroll)
 	var col := VBoxContainer.new()
 	col.custom_minimum_size.x = 500
-	col.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 10)
-	margin.add_child(col)
+	scroll.add_child(col)
 
 	col.add_child(Style.title("Nuova partita"))
 
@@ -75,16 +84,17 @@ func _ready() -> void:
 	stake_desc = sp[2]
 	col.add_child(sp[0])
 
-	var fill := Control.new()
-	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(fill)
-
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 12)
+	root.add_child(footer)
 	play_btn = Style.big("Gioca", Style.CYAN, 26, 64)
 	play_btn.pressed.connect(_on_play)
-	col.add_child(play_btn)
+	play_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(play_btn)
 	var back_btn := Style.big("Indietro", Style.RED, 20, 50)
 	back_btn.pressed.connect(func() -> void: back.emit())
-	col.add_child(back_btn)
+	back_btn.custom_minimum_size.x = 150
+	footer.add_child(back_btn)
 
 	overlay = Overlay.new()
 	add_child(overlay)

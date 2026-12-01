@@ -86,7 +86,7 @@ func _build_ui() -> void:
 	margin.add_theme_constant_override("margin_right", 20)
 	scroll.add_child(margin)
 	column = VBoxContainer.new()
-	column.custom_minimum_size.x = 500
+	column.custom_minimum_size.x = 980 if Style.is_desktop() else 500
 	column.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	column.add_theme_constant_override("separation", 8)
 	margin.add_child(column)
@@ -135,22 +135,39 @@ func _build_ui() -> void:
 	boss_label = Style.wrapped("", 16, Style.PINK, true)
 	column.add_child(boss_label)
 
+	var play_left: VBoxContainer = column
+	var play_right: VBoxContainer = column
+	if Style.is_desktop():
+		var body := HBoxContainer.new()
+		body.add_theme_constant_override("separation", 28)
+		column.add_child(body)
+		play_left = VBoxContainer.new()
+		play_left.custom_minimum_size.x = 500
+		play_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		play_left.add_theme_constant_override("separation", 8)
+		body.add_child(play_left)
+		play_right = VBoxContainer.new()
+		play_right.custom_minimum_size.x = 450
+		play_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		play_right.add_theme_constant_override("separation", 8)
+		body.add_child(play_right)
+
 	top_row = HFlowContainer.new()
 	top_row.alignment = FlowContainer.ALIGNMENT_CENTER
 	top_row.add_theme_constant_override("h_separation", 6)
-	column.add_child(top_row)
+	play_left.add_child(top_row)
 
 	var wm := MarginContainer.new()
 	wm.add_theme_constant_override("margin_top", 16)
 	wm.add_theme_constant_override("margin_bottom", 14)
-	column.add_child(wm)
+	play_left.add_child(wm)
 	wheel = WheelView.new()
 	wm.add_child(wheel)
 
 	log_label = Style.drop_shadow(Style.wrapped("", 18, Style.GOLD, true), 2)
 	log_label.custom_minimum_size.y = 44
 	log_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	column.add_child(log_label)
+	play_left.add_child(log_label)
 
 	# stato dell'Arcano attivo: carta con bagliore + "Prossimo giro: X"
 	forced_banner = PanelContainer.new()
@@ -161,11 +178,11 @@ func _build_ui() -> void:
 	forced_holder.add_theme_constant_override("separation", 12)
 	forced_banner.add_child(forced_holder)
 	forced_label = Style.label("", 20, Style.GOLD, true)
-	column.add_child(forced_banner)
+	play_left.add_child(forced_banner)
 
 	var chips := HBoxContainer.new()
 	chips.add_theme_constant_override("separation", 6)
-	column.add_child(chips)
+	play_right.add_child(chips)
 	for v in GameData.SIZES:
 		var b := PixelButton.make(str(v), {
 			"depth": 3, "radius": 8, "font_px": 16, "custom_minimum_size": Vector2(0, 38),
@@ -185,7 +202,7 @@ func _build_ui() -> void:
 	gm.add_theme_constant_override("margin_top", 10)
 	gm.add_theme_constant_override("margin_bottom", 6)
 	gm.add_child(grid)
-	column.add_child(gm)
+	play_right.add_child(gm)
 	for i in GameData.KEYS.size():
 		var k: String = GameData.KEYS[i]
 		var b := BetButton.new().setup(k, i)
@@ -195,7 +212,7 @@ func _build_ui() -> void:
 
 	var acts := HBoxContainer.new()
 	acts.add_theme_constant_override("separation", 6)
-	column.add_child(acts)
+	play_right.add_child(acts)
 	for a in [["Annulla", _undo], ["Azzera", _clear_bets], ["Ripeti", _repeat]]:
 		var b := PixelButton.make(a[0], {
 			"depth": 3, "font_px": 14, "custom_minimum_size": Vector2(0, 36),
@@ -206,28 +223,28 @@ func _build_ui() -> void:
 
 	spin_button = Style.cta("Punta sulle caselle")
 	spin_button.pressed.connect(_spin)
-	column.add_child(spin_button)
+	play_right.add_child(spin_button)
 
 	var jm := MarginContainer.new()
 	jm.add_theme_constant_override("margin_top", 14)
-	column.add_child(jm)
+	play_right.add_child(jm)
 	jokers_title = Style.section("Jolly")
 	jm.add_child(jokers_title)
 	var jb := MarginContainer.new()
 	jb.add_theme_constant_override("margin_top", 6)
 	jb.add_theme_constant_override("margin_bottom", 10)
-	column.add_child(jb)
+	play_right.add_child(jb)
 	jokers_box = HFlowContainer.new()
 	jokers_box.add_theme_constant_override("h_separation", 8)
 	jokers_box.add_theme_constant_override("v_separation", 12)
 	jb.add_child(jokers_box)
 
 	cons_title = Style.section("Consumabili")
-	column.add_child(cons_title)
+	play_right.add_child(cons_title)
 	cons_holder = MarginContainer.new()
 	cons_holder.add_theme_constant_override("margin_top", 6)
 	cons_holder.add_theme_constant_override("margin_bottom", 10)
-	column.add_child(cons_holder)
+	play_right.add_child(cons_holder)
 
 
 # ---------------------------------------------------------------- flusso

@@ -38,19 +38,28 @@ func _start_cycles_test() -> void:
 	_swap(_make_game(gs))
 
 
-## Il font pixel è nitido solo a scala 1:1, quindi la finestra parte a 540×960
-## e viene ridotta solo se lo schermo è troppo basso. Solo su PC: nel browser e
-## sul telefono la dimensione la decide la pagina, e forzarla sposta l'area dei tocchi.
+## Su telefono mantiene il layout verticale originale. Su desktop allarga la
+## finestra nativa e scala l'intera UI: il browser desktop usa lo spazio senza
+## comprimere l'interfaccia in una colonna da cellulare.
 func _fit_window() -> void:
-	if not OS.has_feature("pc"):
+	if not _is_desktop():
 		return
 	var win := get_window()
+	if OS.has_feature("web"):
+		win.content_scale_factor = float(JavaScriptBridge.eval(
+			"Math.min(1.5, Math.max(1.08, innerHeight / 800 * 1.5))"
+		))
+		return
+	win.content_scale_factor = 1.5
 	if win.mode != Window.MODE_WINDOWED or DisplayServer.get_name() == "headless":
 		return
 	var usable := DisplayServer.screen_get_usable_rect()
-	var h := mini(960, usable.size.y - 60)
-	win.size = Vector2i(roundi(h * 540.0 / 960.0), h)
+	win.size = Vector2i(mini(1280, usable.size.x - 80), mini(800, usable.size.y - 80))
 	win.position = usable.position + (usable.size - win.size) / 2
+
+
+func _is_desktop() -> bool:
+	return Style.is_desktop()
 
 
 func _build_background() -> void:
