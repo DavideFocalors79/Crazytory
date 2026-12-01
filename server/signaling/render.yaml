@@ -1,9 +1,0 @@
-services:
-  - type: web
-    name: crazytory-signaling
-    env: node
-    rootDir: server/signaling
-    buildCommand: npm install
-    startCommand: npm start
-    plan: free
-    healthCheckPath: /health

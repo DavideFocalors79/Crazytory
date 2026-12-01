@@ -1,64 +1,34 @@
 # Multiplayer P2P
 
-Il gioco usa WebRTC per i dati della partita:
+Il multiplayer usa **PeerJS Cloud** solo per trovare l'host tramite un codice a
+6 cifre. Dopo la connessione, stato e azioni passano direttamente sui WebRTC
+DataChannel. Non serve avviare né pubblicare un server personale.
 
-- lo stato passa direttamente tra dispositivi;
-- l'host mantiene la lobby, i round PvP e il boss Co-op;
-- il server WebSocket serve solo allo scambio SDP/ICE e al codice stanza.
+Il client carica la libreria pubblica PeerJS in automatico. Il primo avvio può
+impiegare qualche secondo mentre la libreria e il peer cloud vengono inizializzati.
 
-GitHub Pages non può ospitare il signaling. Il server incluso in
-`server/signaling/` può essere pubblicato su Render, Railway, Fly.io o su un VPS.
+## Come si gioca
 
-## Deploy rapido su Render
-
-1. Carica il repository su GitHub.
-2. Su Render scegli **New > Blueprint** e collega il repository.
-3. Render legge `server/signaling/render.yaml`.
-4. Al termine copia l'URL HTTPS del servizio e trasformalo in WSS, ad esempio
-   `wss://crazytory-signaling.onrender.com`.
-5. Incolla l'URL nel menu **Multiplayer > Signaling server**.
-
-Il server gratuito può addormentarsi quando inattivo. La prima connessione può
-impiegare alcuni secondi.
-
-## Gioco locale
-
-```bash
-cd server/signaling
-npm install
-npm start
-```
-
-Per un client aperto sullo stesso PC usa:
-
-```text
-ws://localhost:8787
-```
-
-Per telefoni sulla stessa rete usa l'IP LAN del PC, per esempio
-`ws://192.168.1.20:8787`.
+1. Un giocatore apre **Multiplayer** e preme **Crea stanza**.
+2. Il gioco mostra un codice a 6 cifre.
+3. Gli altri inseriscono il codice e premono **Entra**.
+4. Ogni giocatore sceglie una ruota già sbloccata.
+5. L'host sceglie modalità/difficoltà e avvia quando tutti sono pronti.
 
 ## Modalità
 
-### PvP
+- **PvP**: 2 giocatori, boss finale con tutti i 500 chip e 3 vite.
+- **Co-op**: 2–4 giocatori; tutti devono arrivare al boss e sommano il danno
+  verso un obiettivo 10×.
 
-- Esattamente 2 giocatori.
-- Ognuno sceglie una ruota sbloccata.
-- I round normali si giocano normalmente.
-- Nel boss, i 500 chip sostituiscono l'obiettivo: si gioca finché non terminano i
-  chip e si confrontano i punti.
-- Il perdente perde una vita. Tre vite perse terminano la partita.
+## Limite di rete
 
-### Co-op
+PeerJS fornisce signaling e server STUN pubblici. Alcune reti mobile/NAT molto
+restrittive possono comunque impedire la connessione diretta; in quel caso
+servirebbe un TURN, ma non un signaling personale.
 
-- Da 2 a 4 giocatori.
-- I round normali sono indipendenti.
-- Prima del boss, tutti devono arrivare: solo allora il boss si apre.
-- Il danno di tutti si somma e l'obiettivo boss è 10× l'obiettivo normale.
+Il client carica la stessa libreria usata dall'altro progetto:
 
-## Rete
-
-Il progetto usa un server STUN pubblico. Alcune reti mobili/aziendali richiedono
-un server TURN per attraversare NAT stretti. Se due telefoni restano su
-“Connessione” è quello il caso: aggiungere un TURN è un'operazione infrastrutturale
-separata dal codice del gioco.
+```text
+https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js
+```

@@ -40,17 +40,25 @@ func _ready() -> void:
 	main_panel.add_theme_constant_override("separation", 12)
 	scroll.add_child(main_panel)
 	main_panel.add_child(Style.title("Multiplayer P2P"))
-	status = Style.wrapped("Crea una stanza o inserisci un codice. Il gioco passa direttamente tra i dispositivi via WebRTC.", 15, Style.MUTED)
+	status = Style.wrapped("Crea una stanza o inserisci il codice. PeerJS serve solo a trovare l'altro dispositivo; dopo la connessione il gioco passa direttamente via WebRTC.", 15, Style.MUTED)
+	status.custom_minimum_size.x = 464
 	main_panel.add_child(status)
 
 	name_edit = LineEdit.new()
 	_row("Nome", name_edit, "Giocatore")
 	server_edit = LineEdit.new()
-	_row("Signaling server", server_edit, Multiplayer.signaling_url)
 	code_edit = LineEdit.new()
 	_row("Codice stanza", code_edit, "")
 	code_edit.max_length = 6
-	server_edit.text_changed.connect(func(text: String) -> void: Multiplayer.set_signaling(text))
+	name_edit.max_length = 24
+	name_edit.focus_mode = Control.FOCUS_ALL
+	code_edit.focus_mode = Control.FOCUS_ALL
+	server_edit.focus_mode = Control.FOCUS_ALL
+	name_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_DEFAULT
+	code_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_DEFAULT
+	code_edit.text_changed.connect(func(text: String) -> void:
+		code_edit.text = text.to_upper())
+	server_edit = LineEdit.new()
 
 	wheel_selector = OptionButton.new()
 	var wi := 0
@@ -124,6 +132,9 @@ func _row(label: String, edit: LineEdit, value: String) -> void:
 	v.add_child(Style.label(label, 14, Style.MUTED, true))
 	edit.text = value
 	edit.custom_minimum_size.y = 38
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit.caret_blink = true
+	edit.mouse_filter = Control.MOUSE_FILTER_STOP
 	v.add_child(edit)
 	main_panel.add_child(p)
 
@@ -141,6 +152,8 @@ func _panel_select(label: String, select: OptionButton) -> void:
 
 
 func _create() -> void:
+	if not _validate_server_url():
+		return
 	var name := name_edit.text.strip_edges()
 	if name == "":
 		name = "Host"
@@ -149,6 +162,8 @@ func _create() -> void:
 
 
 func _join() -> void:
+	if not _validate_server_url():
+		return
 	var code := code_edit.text.strip_edges().to_upper()
 	if code.length() != 6:
 		_error("Il codice stanza deve avere 6 caratteri.")
@@ -200,6 +215,10 @@ func _started() -> void:
 func _error(reason: String) -> void:
 	status.text = "Errore: " + reason
 	status.add_theme_color_override("font_color", Style.RED)
+
+
+func _validate_server_url() -> bool:
+	return true
 
 
 func _back() -> void:

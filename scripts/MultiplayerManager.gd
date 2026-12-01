@@ -12,7 +12,7 @@ signal coop_boss_open(result: Dictionary)
 signal coop_boss_complete(result: Dictionary)
 signal match_finished(result: Dictionary)
 
-const DEFAULT_SIGNALING := "ws://localhost:8787"
+const DEFAULT_SIGNALING := "peerjs-cloud"
 const SETTINGS := "user://multiplayer.cfg"
 
 var signaling_url := DEFAULT_SIGNALING
@@ -30,12 +30,18 @@ var started := false
 var pvp_round_results: Dictionary = {}
 var boss_waiting: Dictionary = {}
 var boss_damage: Dictionary = {}
+var connect_started_msec := 0
 
 
 func _ready() -> void:
 	_load_settings()
 	if OS.has_feature("web"):
-		var source := FileAccess.get_file_as_string("res://web/webrtc_bridge.js")
+		# I file .js non sono inclusi in ogni preset/PCK. Il sorgente uguale in
+		# .txt è una risorsa Godot esportabile, e viene valutato nel browser.
+		var source := FileAccess.get_file_as_string("res://web/webrtc_bridge.txt")
+		if source.is_empty():
+			JavaScriptBridge.eval("console.error('crazyP2P bridge resource missing')")
+			return
 		JavaScriptBridge.eval(source)
 		bridge_ready = true
 		set_process(true)
@@ -62,6 +68,7 @@ func create_room(p_mode: String, p_difficulty: int, name: String, wheel: String)
 	if player_name == "":
 		player_name = "Host"
 	active = true
+	connect_started_msec = Time.get_ticks_msec()
 	started = false
 	players = {}
 	save_wheel(wheel)
@@ -76,6 +83,7 @@ func join_room(code: String, name: String, wheel: String) -> void:
 	if player_name == "":
 		player_name = "Giocatore"
 	active = true
+	connect_started_msec = Time.get_ticks_msec()
 	started = false
 	players = {}
 	save_wheel(wheel)
@@ -159,6 +167,13 @@ func send_game_state(snapshot: Dictionary) -> void:
 func _process(_delta: float) -> void:
 	if not active or not supported():
 		return
+	# Non lasciare l'interfaccia in "Creazione stanza…" per sempre se l'URL non
+	# è raggiungibile (localhost su iPhone, server spento o HTTP non WSS).
+	if room_code == "" and connect_started_msec > 0 and Time.get_ticks_msec() - connect_started_msec > 20000:
+		connect_started_msec = 0
+		active = false
+		error.emit("PeerJS non raggiungibile. Controlla Internet e riprova.")
+		return
 	var raw: String = JavaScriptBridge.eval("JSON.stringify(crazyP2P ? crazyP2P.poll() : [])")
 	var events = JSON.parse_string(raw)
 	if events == null or not events is Array:
@@ -181,6 +196,7 @@ func _handle_event(event: Dictionary) -> void:
 			difficulty = int(event["difficulty"])
 			players[own_id] = _player(player_name, _saved_wheel(), own_id, true)
 			connected.emit()
+			connect_started_msec = 0
 			lobby_changed.emit()
 		"joined":
 			room_code = str(event["code"])
@@ -191,6 +207,7 @@ func _handle_event(event: Dictionary) -> void:
 			difficulty = int(event["difficulty"])
 			players[own_id] = _player(player_name, _saved_wheel(), own_id, false)
 			connected.emit()
+			connect_started_msec = 0
 			send_host({"type": "profile", "name": player_name, "wheel": _saved_wheel()})
 		"peer-joined":
 			if is_host:

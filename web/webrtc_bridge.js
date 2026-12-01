@@ -1,111 +1,130 @@
 (() => {
+  // PeerJS Cloud gestisce solo signaling/peer ID. Dopo connect(), i messaggi
+  // viaggiano direttamente sui WebRTC DataChannel tra i dispositivi.
   const state = {
-    ws: null, ownId: "", hostId: "", host: false, room: "", name: "",
-    peers: new Map(), inbox: [], opened: new Set()
+    peer: null, ownId: "", hostId: "", host: false, room: "",
+    connections: new Map(), inbox: [], pending: null, ready: false,
+    attempts: 0
   };
-  const iceServers = [{ urls: "stun:stun.l.google.com:19302" }];
   const emit = (value) => state.inbox.push(JSON.stringify(value));
 
-  function sendSignal(to, data) {
-    if (state.ws?.readyState === WebSocket.OPEN) {
-      state.ws.send(JSON.stringify({ type: "signal", to, data }));
-    }
+  function code() {
+    return String(Math.floor(100000 + Math.random() * 900000));
   }
 
-  function peer(id) {
-    if (state.peers.has(id)) return state.peers.get(id);
-    const pc = new RTCPeerConnection({ iceServers });
-    const entry = { pc, dc: null };
-    state.peers.set(id, entry);
-    pc.onicecandidate = (e) => e.candidate && sendSignal(id, { kind: "ice", candidate: e.candidate });
-    pc.onconnectionstatechange = () => emit({ type: "peer-state", peerId: id, state: pc.connectionState });
-    pc.ondatachannel = (e) => attachChannel(id, e.channel, entry);
-    return entry;
-  }
-
-  function attachChannel(id, dc, entry) {
-    entry.dc = dc;
-    dc.onopen = () => { state.opened.add(id); emit({ type: "peer-open", peerId: id }); };
-    dc.onclose = () => { state.opened.delete(id); emit({ type: "peer-left", peerId: id }); };
-    dc.onmessage = (e) => emit({ type: "p2p-message", from: id, data: e.data });
-  }
-
-  async function offer(id) {
-    const entry = peer(id);
-    attachChannel(id, entry.pc.createDataChannel("crazytory"), entry);
-    await entry.pc.setLocalDescription(await entry.pc.createOffer());
-    sendSignal(id, { kind: "offer", sdp: entry.pc.localDescription });
-  }
-
-  async function onSignal(msg) {
-    const entry = peer(msg.from);
-    const data = msg.data;
-    if (data.kind === "offer") {
-      await entry.pc.setRemoteDescription(data.sdp);
-      await entry.pc.setLocalDescription(await entry.pc.createAnswer());
-      sendSignal(msg.from, { kind: "answer", sdp: entry.pc.localDescription });
-    } else if (data.kind === "answer") {
-      await entry.pc.setRemoteDescription(data.sdp);
-    } else if (data.kind === "ice") {
-      try { await entry.pc.addIceCandidate(data.candidate); } catch (_) {}
-    }
-  }
-
-  function connect(url, payload) {
-    if (state.ws) state.ws.close();
-    state.name = payload.name;
-    state.ws = new WebSocket(url);
-    state.ws.onopen = () => state.ws.send(JSON.stringify(payload));
-    state.ws.onmessage = async (e) => {
-      const msg = JSON.parse(e.data);
-      if (msg.type === "hello") { state.ownId = msg.playerId; return; }
-      if (msg.type === "room-created") {
-        state.ownId = msg.playerId; state.hostId = msg.playerId; state.host = true; state.room = msg.code;
-        emit(msg); return;
-      }
-      if (msg.type === "joined") {
-        state.ownId = msg.playerId; state.hostId = msg.hostId; state.host = false; state.room = msg.code;
-        emit(msg); return;
-      }
-      if (msg.type === "peer-joined") {
-        emit(msg);
-        if (state.host) await offer(msg.peerId);
+  function ensureLibrary() {
+    return new Promise((resolve, reject) => {
+      if (window.Peer) return resolve();
+      const found = document.querySelector("script[data-crazytory-peerjs]");
+      if (found) {
+        found.addEventListener("load", resolve, { once: true });
+        found.addEventListener("error", reject, { once: true });
         return;
       }
-      if (msg.type === "signal") { await onSignal(msg); return; }
-      emit(msg);
-    };
-    state.ws.onerror = () => emit({ type: "error", reason: "Impossibile raggiungere il signaling server" });
-    state.ws.onclose = () => emit({ type: "transport-closed" });
+      const s = document.createElement("script");
+      s.src = "https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js";
+      s.async = true;
+      s.dataset.crazytoryPeerjs = "1";
+      s.onload = resolve;
+      s.onerror = () => reject(new Error("PeerJS non caricato"));
+      document.head.appendChild(s);
+    });
+  }
+
+  function attach(conn) {
+    state.connections.set(conn.peer, conn);
+    conn.on("open", () => {
+      emit({ type: "peer-open", peerId: conn.peer });
+      if (!state.host) emit({ type: "joined-ready", peerId: conn.peer });
+    });
+    conn.on("data", (data) => emit({ type: "p2p-message", from: conn.peer, data: typeof data === "string" ? data : JSON.stringify(data) }));
+    conn.on("close", () => {
+      state.connections.delete(conn.peer);
+      emit({ type: "peer-left", peerId: conn.peer });
+    });
+    conn.on("error", (err) => emit({ type: "error", reason: `Peer ${conn.peer}: ${err.message || err}` }));
+  }
+
+  function createPeer(id) {
+    const p = new Peer(id, { debug: 1 });
+    p.on("open", (peerId) => {
+      state.ready = true;
+      state.ownId = peerId;
+      state.hostId = state.host ? peerId : state.hostId;
+      emit(state.host
+        ? { type: "room-created", code: state.room, playerId: peerId, mode: state.pending.mode, difficulty: state.pending.difficulty }
+        : { type: "joined", code: state.room, playerId: peerId, hostId: state.hostId, mode: state.pending.mode || "pvp", difficulty: state.pending.difficulty || 0 });
+    });
+    p.on("connection", (conn) => {
+      attach(conn);
+      emit({ type: "peer-joined", peerId: conn.peer, name: state.pending?.guestName || "Giocatore" });
+    });
+    p.on("disconnected", () => emit({ type: "error", reason: "PeerJS disconnesso; riprova." }));
+    p.on("error", (err) => {
+      if (state.host && (err.type === "unavailable-id" || err.type === "peer-unavailable") && state.attempts < 5) {
+        state.attempts += 1;
+        const next = code();
+        state.room = next;
+        try { p.destroy(); } catch (_) {}
+        createPeer(`ct-${next}`);
+        return;
+      }
+      emit({ type: "error", reason: err.message || err.type || "Errore PeerJS" });
+    });
+    state.peer = p;
+  }
+
+  async function beginHost(name, mode, difficulty) {
+    await ensureLibrary();
+    state.host = true;
+    state.room = code();
+    state.pending = { name, mode, difficulty: Number(difficulty), guestName: "" };
+    state.attempts = 0;
+    createPeer(`ct-${state.room}`);
+  }
+
+  async function beginJoin(room, name) {
+    await ensureLibrary();
+    state.host = false;
+    state.room = String(room).replace(/\D/g, "").slice(-6);
+    state.hostId = `ct-${state.room}`;
+    state.pending = { name, mode: "pvp", difficulty: 0, guestName: "" };
+    const p = new Peer(undefined, { debug: 1 });
+    state.peer = p;
+    p.on("open", (id) => {
+      state.ready = true;
+      state.ownId = id;
+      const conn = p.connect(state.hostId, { reliable: true, metadata: { name } });
+      attach(conn);
+      conn.on("open", () => emit({ type: "joined", code: state.room, playerId: id, hostId: state.hostId, mode: "pvp", difficulty: 0 }));
+    });
+    p.on("connection", (conn) => attach(conn));
+    p.on("error", (err) => emit({
+      type: "error",
+      reason: err.type === "peer-unavailable" ? "Codice stanza non trovato. Controlla l'host e il codice." : (err.message || err.type || "Errore PeerJS")
+    }));
   }
 
   window.crazyP2P = {
-    create(url, name, mode, difficulty) {
-      connect(url, { type: "create", name, mode, difficulty: Number(difficulty) });
+    create(_unused, name, mode, difficulty) {
+      beginHost(name, mode, difficulty).catch((e) => emit({ type: "error", reason: e.message || "PeerJS non disponibile" }));
     },
-    join(url, code, name) {
-      connect(url, { type: "join", code, name });
+    join(_unused, room, name) {
+      beginJoin(room, name).catch((e) => emit({ type: "error", reason: e.message || "PeerJS non disponibile" }));
     },
-    poll() {
-      return JSON.stringify(state.inbox.splice(0));
-    },
-    sendTo(id, text) {
-      const dc = state.peers.get(id)?.dc;
-      if (dc?.readyState === "open") dc.send(text);
-    },
+    poll() { return JSON.stringify(state.inbox.splice(0)); },
+    sendTo(id, text) { state.connections.get(id)?.open && state.connections.get(id).send(text); },
     broadcast(text) {
-      for (const id of state.opened) {
-        const dc = state.peers.get(id)?.dc;
-        if (dc?.readyState === "open") dc.send(text);
-      }
+      for (const conn of state.connections.values()) if (conn.open) conn.send(text);
     },
     close() {
-      for (const p of state.peers.values()) p.pc.close();
-      state.peers.clear(); state.opened.clear();
-      state.ws?.close(); state.ws = null; state.inbox = [];
+      for (const c of state.connections.values()) c.close();
+      try { state.peer?.destroy(); } catch (_) {}
+      state.connections.clear();
+      state.peer = null; state.ready = false; state.host = false; state.room = ""; state.hostId = ""; state.inbox = [];
     },
     info() {
-      return JSON.stringify({ ownId: state.ownId, hostId: state.hostId, host: state.host, room: state.room, peers: [...state.opened] });
+      return JSON.stringify({ ownId: state.ownId, hostId: state.hostId, host: state.host, room: state.room, peers: [...state.connections.keys()] });
     }
   };
 })();
