@@ -398,6 +398,8 @@ func _maintenance_pick_add() -> void:
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(grid)
 	for k in GameData.KEYS:
+		if not gs.can_offer_segment(k):
+			continue
 		var b := PixelButton.make("", {"depth": 4, "radius": 8, "custom_minimum_size": Vector2(96, 84)})
 		var inner := VBoxContainer.new()
 		inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -462,6 +464,7 @@ func _maintenance_pick_remove(add_k: String) -> void:
 func _maintenance_swap(add_k: String, remove_k: String) -> void:
 	gs.cnt[remove_k] -= 1
 	gs.cnt[add_k] += 1
+	_check_wheel_unlocks()
 	gs.maintenance_uses += 1
 	if gs.maintenance_uses >= 3:
 		gs.jokers.erase("maintenance")
@@ -509,5 +512,11 @@ func _swap(i: int, wheel_index: int) -> void:
 	gs.cnt[x] -= 1
 	gs.cnt[k] += 1
 	gs.slots[wheel_index] = k
+	_check_wheel_unlocks()
 	gs.offer_segs[i] = ""
 	_redo()
+
+
+func _check_wheel_unlocks() -> void:
+	for wheel in SaveData.check_wheel_unlocks(gs.wheel_id, gs.counts()):
+		note = "Ruota sbloccata: " + GameData.wheel(wheel)["n"]

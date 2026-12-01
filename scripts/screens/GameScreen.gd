@@ -563,7 +563,8 @@ func _resolve(k: String, landed_index: int = -1) -> void:
 	gs.pts += win
 	if gs.has_joker("minimum_cover") and gs.bets.size() >= 4:
 		gs.chips += 5 * (gs.bets.size() - 1)
-	if gs.has_joker("tip"):
+	# Mancia paga una volta per giro vinto, mai per un risultato da 0 punti.
+	if gs.has_joker("tip") and win > 0:
 		gs.add_round_money(1, "Mancia")
 	var lvl_txt := " Liv.%d" % lvl if lvl > 0 else ""
 	_msg("%s%s: %d × %s%s = +%d punti%s" % [nm, lvl_txt, st, Style.fmt(m), (" × %.2f" % jm) if jm > 1.0 else "", win, (" · perso %d" % lost) if lost > 0 else ""])
@@ -794,7 +795,13 @@ func _round_won() -> void:
 		if rich_gain > 0:
 			cash_rows.append({"n": "Banchiere", "v": rich_gain})
 			deferred_total += rich_gain
-	cash_rows.append_array(gs.round_cashout_rows)
+	# Il vettore è già aggregato per fonte; lo deduplichiamo anche qui per i
+	# vecchi salvataggi creati prima dell'aggregazione.
+	var grouped := {}
+	for row in gs.round_cashout_rows:
+		grouped[row["n"]] = int(grouped.get(row["n"], 0)) + int(row["v"])
+	for source in grouped:
+		cash_rows.append({"n": source, "v": grouped[source]})
 	if gs.has_joker("restructuring") and gs.b % 3 == 2:
 		cash_rows.append({"n": "Ristrutturazione", "v": 5})
 		deferred_total += 5
@@ -1018,7 +1025,7 @@ func _trigger_seal(index: int) -> void:
 		"cyan":
 			gs.grant_random_consumable("hanafuda")
 		"gold":
-			gs.add_round_money(5, "Sigillo Oro · spicchio %d" % (index + 1))
+				gs.add_round_money(5, "Sigillo Oro")
 	# Mantiene visibile il nuovo consumabile e l'importo senza aspettare il prossimo render.
 	_render()
 
@@ -1119,6 +1126,7 @@ func _render() -> void:
 			sub = "bonus ×%s" % Style.fmt(gs.bonus_level_mult(k))
 		sub += " · %d%%" % roundi(float(c[k]) / n * 100.0)
 		var bb: BetButton = bet_buttons[k]
+		bb.visible = c[k] > 0
 		bb.update_view(int(gs.bets.get(k, 0)), sub, int(gs.top.get(k, 0)), gs.bets.has(k), not busy and gs.ban != k and c[k] > 0, gs.level(k))
 
 	spin_button.set_enabled(not busy and gs.tot() > 0)

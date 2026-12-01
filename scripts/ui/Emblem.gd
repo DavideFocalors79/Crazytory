@@ -7,7 +7,7 @@ const TINTS := {
 	"hot": "#c8452f", "tip": "#2f9e55", "lucky": "#3f9b4a", "lure": "#b03a48",
 	"rich": "#2c8a62", "wide": "#2a8fb5", "focus": "#8a3a3a", "rig": "#7a4cc2", "gold": "#b8932b",
 	"top5": "#d1a02a", "chips": "#2a7fb8", "slot": "#5b6f73", "reroll": "#2f9e55", "wheel_normal": "#2d6b78",
-	"wheel_hunt": "#8a3a3a", "wheel_flip": "#b8732b",
+	"wheel_hunt": "#8a3a3a", "wheel_flip": "#b8732b", "wheel_twentyone": "#c65b2d",
 }
 
 const WHEEL_COLS := ["#ffd23f", "#29d3ff", "#ff7ad9", "#7dff6b", "#ff8a3d", "#a98bff", "#ff4d4d", "#ffffff"]
@@ -121,7 +121,7 @@ static func paint(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
 			_disc(ci, c, r, Color("#ffd23f"), 3.0)
 			ci.draw_arc(c, r * 0.72, 0.0, TAU, 28, Color("#c98a00"), 2.0)
 			_text(ci, "2", c, int(r * 1.1), Color.WHITE)
-		"tilt", "wheel_normal", "wheel_hunt", "wheel_flip":
+		"tilt", "wheel_normal", "wheel_hunt", "wheel_flip", "wheel_twentyone":
 			var cols: Array = ["#ffd23f", "#29d3ff", "#ff7ad9", "#7dff6b", "#ff8a3d", "#a98bff"]
 			if id == "wheel_normal":
 				cols = WHEEL_COLS
@@ -129,6 +129,8 @@ static func paint(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
 				cols = ["#ffd23f", "#ff4d4d", "#ffd23f", "#29d3ff", "#ff4d4d", "#ff7ad9", "#ff4d4d", "#ffd23f"]
 			elif id == "wheel_flip":
 				cols = ["#ffd23f", "#ff8a3d", "#ffd23f", "#ff8a3d", "#ffd23f", "#ff8a3d", "#ffd23f", "#ff8a3d"]
+			elif id == "wheel_twentyone":
+				cols = ["#ffd23f", "#29d3ff", "#ff7ad9", "#7dff6b", "#ff9d3d", "#ff9d3d", "#ffd23f", "#ff9d3d"]
 			_wedges(ci, c, r * 0.95, cols)
 			_poly(ci, c + Vector2(0, -r * 0.95), r * 0.3, [[-0.5, -0.6], [0.5, -0.6], [0, 0.6]], Style.PINK)
 		"hat":

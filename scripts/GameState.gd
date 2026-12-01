@@ -158,7 +158,7 @@ func new_run(wheel: String = "normal", stake_level: int = 0) -> void:
 	cnt = {}
 	var w := GameData.wheel(wheel_id)
 	for k in GameData.KEYS:
-		cnt[k] = int(w["cnt"][k]) if w.has("cnt") else GameData.SEG[k]["n"]
+		cnt[k] = int(w["cnt"].get(k, GameData.SEG[k]["n"])) if w.has("cnt") else GameData.SEG[k]["n"]
 	start_blind()
 
 
@@ -285,6 +285,14 @@ func live_keys() -> Array:
 	return GameData.KEYS.filter(func(k: String) -> bool: return c[k] > 0)
 
 
+func can_offer_segment(k: String) -> bool:
+	if k == "21":
+		return wheel_id == "twentyone"
+	if wheel_id == "twentyone" and GameData.is_bonus(k):
+		return false
+	return true
+
+
 func build_wheel() -> void:
 	var c := counts()
 	# L'ordine è scelto una sola volta a inizio run. I sigilli sono legati
@@ -335,6 +343,7 @@ func _sync_wheel_counts(target: Dictionary) -> void:
 				seals.erase(str(i))
 				extra -= 1
 			i -= 1
+	SaveData.check_wheel_unlocks(wheel_id, counts())
 
 
 func roll_top() -> void:
@@ -392,7 +401,13 @@ func roll_offers() -> void:
 			pool.append(j)
 	pool.shuffle()
 	offer_jokers = pool.slice(0, 3)
-	offer_segs = [GameData.KEYS.pick_random(), GameData.KEYS.pick_random()]
+	var valid_segs: Array = live_keys()
+	# Il 21 non può uscire o essere acquistato su altre ruote; i bonus non
+	# possono essere introdotti nella Ruota Ventuno.
+	valid_segs = valid_segs.filter(func(k: String) -> bool:
+		return (k != "21" or wheel_id == "twentyone") and (wheel_id != "twentyone" or not GameData.is_bonus(k)))
+	valid_segs.shuffle()
+	offer_segs = [valid_segs[0], valid_segs[1]] if valid_segs.size() > 1 else valid_segs.duplicate()
 	var standard: Array = GameData.CONSUMABLES.filter(func(c: Dictionary) -> bool: return c["kind"] != "hanafuda").map(func(c: Dictionary) -> String: return c["id"])
 	standard.shuffle()
 	offer_cons = standard.slice(0, 2)
@@ -510,6 +525,12 @@ func add_round_money(amount: int, source: String) -> void:
 	if amount <= 0 or source == "":
 		return
 	money += amount
+	# Una riga per fonte nel riepilogo: Mancia 3 volte diventa "Mancia $3",
+	# non tre righe da $1.
+	for row in round_cashout_rows:
+		if row["n"] == source:
+			row["v"] = int(row["v"]) + amount
+			return
 	round_cashout_rows.append({"n": source, "v": amount})
 
 

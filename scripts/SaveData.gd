@@ -56,8 +56,48 @@ static func wheel_won(wheel_id: String) -> int:
 	return int(m.get(wheel_id, -1))
 
 
+static func has_completed_any_run() -> bool:
+	var won: Dictionary = _read(META).get("won", {})
+	for wheel in won:
+		if int(won[wheel]) >= 0:
+			return true
+	return false
+
+
+static func is_wheel_unlocked(wheel: Dictionary) -> bool:
+	var requirement := str(wheel.get("unlock", ""))
+	match requirement:
+		"":
+			return true
+		"win_any":
+			return has_completed_any_run()
+		_:
+			var unlocked: Array = _read(META).get("unlocked_wheels", [])
+			return unlocked.has(wheel["id"])
+
+
+static func check_wheel_unlocks(wheel_id: String, counts: Dictionary) -> Array[String]:
+	if wheel_id != "normal":
+		return []
+	var meta := _read(META)
+	var unlocked: Array = meta.get("unlocked_wheels", [])
+	var newly: Array[String] = []
+	if int(counts.get("CH", 0)) >= 6 and not unlocked.has("hunt"):
+		unlocked.append("hunt")
+		newly.append("hunt")
+	if int(counts.get("CF", 0)) >= 10 and not unlocked.has("flip"):
+		unlocked.append("flip")
+		newly.append("flip")
+	meta["unlocked_wheels"] = unlocked
+	_write(META, meta)
+	return newly
+
+
 ## Indice della difficoltà più alta giocabile: si sblocca vincendo la precedente.
 static func unlocked_stake(wheel_id: String) -> int:
+	var wheel := GameData.wheel(wheel_id)
+	if not is_wheel_unlocked(wheel):
+		return -1
 	return mini(wheel_won(wheel_id) + 1, GameData.STAKES.size() - 1)
 
 

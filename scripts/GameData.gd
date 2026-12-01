@@ -6,7 +6,7 @@ const SIZES := [1, 5, 10, 25, 50, 100]
 const BASE := [80, 150, 260, 420, 650, 950, 1350, 1900]
 const MULT := [1.0, 1.5, 2.0]
 const NAMES := ["Piccola", "Grande", "Boss"]
-const KEYS := ["1", "2", "5", "10", "CF", "PA", "CH", "CT"]
+const KEYS := ["1", "2", "5", "10", "21", "CF", "PA", "CH", "CT"]
 
 # "m" = moltiplicatore dei numeri, "n" = spicchi sulla ruota, "bonus" = apre un bonus game
 const SEG := {
@@ -14,6 +14,7 @@ const SEG := {
 	"2": {"t": "2", "m": 2, "col": Color("#29d3ff"), "n": 13},
 	"5": {"t": "5", "m": 5, "col": Color("#ff7ad9"), "n": 7},
 	"10": {"t": "10", "m": 10, "col": Color("#7dff6b"), "n": 4},
+	"21": {"t": "21", "m": 21, "col": Color("#ff9d3d"), "n": 0},
 	"CF": {"t": "CF", "col": Color("#ff8a3d"), "n": 4, "bonus": true, "name": "Coin Flip"},
 	"PA": {"t": "PA", "col": Color("#a98bff"), "n": 2, "bonus": true, "name": "Pachinko"},
 	"CH": {"t": "CH", "col": Color("#ff4d4d"), "n": 2, "bonus": true, "name": "Cash Hunt"},
@@ -21,7 +22,7 @@ const SEG := {
 }
 
 # Prezzo di uno spicchio nel negozio
-const SEG_PRICE := {"1": 1, "2": 2, "5": 3, "10": 5, "CF": 5, "PA": 6, "CH": 6, "CT": 8}
+const SEG_PRICE := {"1": 1, "2": 2, "5": 3, "10": 5, "21": 9, "CF": 5, "PA": 6, "CH": 6, "CT": 8}
 
 const JOKERS := [
 	{"id": "coin", "n": "Moneta fortunata", "d": "Il 1 paga 2:1", "p": 4},
@@ -146,14 +147,19 @@ const UPGRADES := [
 const WHEELS := [
 	{"id": "normal", "n": "Ruota normale", "d": "La ruota classica di Crazytory: 54 spicchi e nessuna modifica alle regole."},
 	{
-		"id": "hunt", "n": "Ruota della caccia",
+		"id": "hunt", "n": "Ruota della caccia", "unlock": "normal_CH_6",
 		"d": "54 spicchi: 24 × 1, 13 × 2, 7 × 5, 4 × 10 e 6 Cash Hunt. Nessun altro bonus.",
 		"cnt": {"1": 24, "2": 13, "5": 7, "10": 4, "CF": 0, "PA": 0, "CH": 6, "CT": 0},
 	},
 	{
-		"id": "flip", "n": "Ruota delle monete",
+		"id": "flip", "n": "Ruota delle monete", "unlock": "normal_CF_10",
 		"d": "54 spicchi: 15 × 1, 13 × 2, 7 × 5, 4 × 10 e 15 Coin Flip. Nessun altro bonus.",
 		"cnt": {"1": 15, "2": 13, "5": 7, "10": 4, "CF": 15, "PA": 0, "CH": 0, "CT": 0},
+	},
+	{
+		"id": "twentyone", "n": "Ruota Ventuno", "unlock": "win_any",
+		"d": "Nessun bonus. 54 spicchi: 22 × 1, 14 × 2, 7 × 5, 4 × 10 e 7 × 21. I 21 restano esclusivi di questa ruota.",
+		"cnt": {"1": 22, "2": 14, "5": 7, "10": 4, "21": 7, "CF": 0, "PA": 0, "CH": 0, "CT": 0},
 	},
 ]
 

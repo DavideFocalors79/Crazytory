@@ -37,14 +37,27 @@ func _ready() -> void:
 	col.add_child(Style.section("Scegli la ruota"))
 	wheel_row = HBoxContainer.new()
 	wheel_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	wheel_row.add_theme_constant_override("separation", 16)
+	wheel_row.add_theme_constant_override("separation", 8)
 	var wm := MarginContainer.new()
 	wm.add_theme_constant_override("margin_top", 16)
 	wm.add_theme_constant_override("margin_bottom", 8)
 	wm.add_child(wheel_row)
 	col.add_child(wm)
 	for i in GameData.WHEELS.size():
-		var c := Card.make(GameData.wheel_card(GameData.WHEELS[i]), Vector2(120, 160))
+		var w: Dictionary = GameData.WHEELS[i]
+		var data := GameData.wheel_card(w)
+		if not SaveData.is_wheel_unlocked(w):
+			var locked_desc := "Vinci una partita con qualsiasi ruota."
+			match str(w.get("unlock", "")):
+				"normal_CH_6":
+					locked_desc = "La Ruota normale deve avere complessivamente almeno 6 Cash Hunt."
+				"normal_CF_10":
+					locked_desc = "La Ruota normale deve avere complessivamente almeno 10 Coin Flip."
+			data = {
+				"emblem": "lock", "name": "???", "desc": locked_desc,
+				"tag": "Bloccata", "tag_col": Color("#9fb3b5"), "tint": Color("#3a4446"),
+			}
+		var c := Card.make(data, Vector2(108, 148))
 		c.selectable = false
 		c.clicked.connect(_pick_wheel.bind(i))
 		wheel_row.add_child(c)
@@ -96,6 +109,17 @@ func _info_panel() -> Array:
 
 
 func _pick_wheel(i: int) -> void:
+	var w: Dictionary = GameData.WHEELS[i]
+	if not SaveData.is_wheel_unlocked(w):
+		wheel_name.text = "Ruota bloccata"
+		match str(w.get("unlock", "")):
+			"normal_CH_6":
+				wheel_desc.text = "La tua Ruota normale deve avere almeno 6 Cash Hunt complessivi. Con i 2 iniziali ne bastano altri 4."
+			"normal_CF_10":
+				wheel_desc.text = "La tua Ruota normale deve avere almeno 10 Coin Flip complessivi. Con i 4 iniziali ne bastano altri 6."
+			_:
+				wheel_desc.text = "Vinci una partita con qualsiasi ruota per sbloccarla in modo permanente."
+		return
 	wheel_idx = i
 	stake_sel = mini(stake_sel, SaveData.unlocked_stake(GameData.WHEELS[wheel_idx]["id"]))
 	_refresh()
@@ -155,6 +179,8 @@ func _refresh() -> void:
 
 
 func _on_play() -> void:
+	if not SaveData.is_wheel_unlocked(GameData.WHEELS[wheel_idx]):
+		return
 	if SaveData.has_run():
 		_confirm()
 	else:
