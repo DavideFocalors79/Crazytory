@@ -16,7 +16,26 @@ func _ready() -> void:
 	add_child(holder)
 	add_child(TipLayer.new())
 	_build_top_layers()
-	_menu_now()
+	if OS.has_feature("web") and _is_cycles_test_url():
+		_start_cycles_test()
+	else:
+		_menu_now()
+
+
+func _is_cycles_test_url() -> bool:
+	return str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('test') || ''")).to_lower() == "cycles"
+
+
+func _start_cycles_test() -> void:
+	var gs := GameState.new()
+	gs.new_run("normal", 0)
+	gs.jokers = ["cycles", "emergency_brake"]
+	gs.money = 20
+	gs.chips = 24
+	gs.start = 24
+	gs.top = {"1": 10}
+	SaveData.save_run(gs)
+	_swap(_make_game(gs))
 
 
 ## Il font pixel è nitido solo a scala 1:1, quindi la finestra parte a 540×960

@@ -457,8 +457,8 @@ func _spin(free: bool = false) -> void:
 			i = cands.pick_random()
 			rigged = true
 		gs.forced = ""
-	# Freno d'Emergenza: una sola correzione nel round, dopo essere scesi sotto 100.
-	elif gs.has_joker("emergency_brake") and not gs.emergency_used and gs.chips < 100:
+	# Freno d'Emergenza: una sola correzione nel round, sotto 25 chip.
+	elif gs.has_joker("emergency_brake") and not gs.emergency_used and gs.chips < 25:
 		var wanted := true
 		for k in gs.bets:
 			if gs.slots[i] == k:
@@ -721,9 +721,6 @@ func _track_win(k: String, win: int) -> void:
 		_record("three_bonus_streak") if gs.consecutive_bonus_wins >= 3 else 0
 		if gs.has_joker("free_spin") and gs.run_bonus_wins % 3 == 0:
 			gs.pending_free_repeats += 1
-		if k in gs.top and gs.has_joker("cycles") and gs.cycles_repeats < 3:
-			gs.pending_free_repeats += 1
-			gs.cycles_repeats += 1
 	else:
 		gs.consecutive_bonus_wins = 0
 		gs.numeric_win_streak += 1
@@ -757,6 +754,13 @@ func _track_win(k: String, win: int) -> void:
 	_record("five_types_run") if gs.run_win_types.size() >= 5 else 0
 	_record("two_losses_then_bonus") if GameData.is_bonus(k) and prior_losses >= 2 else 0
 	gs.loss_streak = 0
+	# 33,550,336 Cycles vale per qualsiasi tipo di casella del Top Slot:
+	# numeri o bonus. Deve reagire alla vittoria del giro, non al round completato.
+	if win > 0 and k in gs.top and gs.has_joker("cycles") and gs.cycles_repeats < 3:
+		gs.pending_free_repeats += 1
+		gs.cycles_repeats += 1
+		if log_label != null:
+			log_label.text += " · Cycles: giro Top Slot gratuito!"
 	# Il giro che ha iniziato sotto 25 chip e vince.
 	_record("win_started_under25") if gs.spin_was_started_low else 0
 
