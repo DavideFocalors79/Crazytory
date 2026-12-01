@@ -3,6 +3,7 @@ extends Node
 
 const SETTINGS := "user://audio_settings.cfg"
 const MUSIC_DIR := "res://audio/music"
+const MUSIC_MANIFEST := "res://audio/music/playlist.txt"
 const SFX_PATH := "res://audio/sfx/"
 const SFX_VOLUME_DB := -5.0
 
@@ -150,6 +151,17 @@ func _load_music() -> void:
 
 func _find_tracks() -> Array[String]:
 	var found: Dictionary = {}
+	# Nei PCK Web il directory listing non è affidabile (soprattutto Safari/iOS).
+	# Il manifest esplicito garantisce che tutti i brani siano trovati anche nel browser.
+	var manifest := FileAccess.open(MUSIC_MANIFEST, FileAccess.READ)
+	if manifest != null:
+		for line in manifest.get_as_text().split("\n"):
+			var name := line.strip_edges()
+			if name == "" or name.begins_with("#"):
+				continue
+			var path := MUSIC_DIR.path_join(name)
+			if ResourceLoader.exists(path):
+				found[path] = true
 	var dir := DirAccess.open(MUSIC_DIR)
 	if dir != null:
 		dir.list_dir_begin()

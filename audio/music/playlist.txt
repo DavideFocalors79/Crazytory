@@ -1,0 +1,4 @@
+# Un nome file per riga. Formati supportati: .ogg, .mp3, .wav.
+# Questo elenco è necessario per GitHub Pages / Safari iOS.
+background.wav
+DemonShot.wav

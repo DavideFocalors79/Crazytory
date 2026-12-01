@@ -12,6 +12,17 @@ PUOI AGGIUNGERE PIU' BRANI
 Tutti i file .ogg, .mp3 e .wav messi in audio/music compaiono automaticamente in:
   Impostazioni > Musica > Brano
 
+IMPORTANTE SU GITHUB PAGES / SAFARI iOS
+Nel Web Godot non può elencare in modo affidabile i file del PCK.
+Dopo aver aggiunto un brano, aggiungi il suo nome esatto anche in:
+  audio/music/playlist.txt
+
+Esempio:
+  bonus_theme.ogg
+
+Poi riesporta il gioco. Sul PC l'elenco funziona anche senza il manifest,
+ma su GitHub Pages il manifest serve perché il browser veda il brano.
+
 Il nome mostrato viene preso dal nome del file; "_" e "-" diventano spazi.
 Esempio:
   audio/music/coin_roll.ogg  -> "Coin Roll"
