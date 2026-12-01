@@ -37,6 +37,11 @@ func _topmost_at(p: Vector2) -> bool:
 func _input(e: InputEvent) -> void:
 	if _synthetic:
 		return
+	# Un picker modale (Hanafuda) gestisce lui stesso touch e click sulla ruota.
+	# Non iniziare l'inerzia dello scroll in quel caso.
+	var hovered := get_viewport().gui_get_hovered_control()
+	if hovered != null and (hovered is SealPicker or _ancestor_named(hovered, "SealPicker")):
+		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
 			if is_visible_in_tree() and _topmost_at(e.position):
@@ -68,6 +73,15 @@ func _input(e: InputEvent) -> void:
 			_last = e.position
 			_last_ms = now
 			get_viewport().set_input_as_handled()
+
+
+func _ancestor_named(node: Node, class_hint: String) -> bool:
+	var p := node as Node
+	while p != null:
+		if p.get_script() and str(p.get_script().get_global_name()) == class_hint:
+			return true
+		p = p.get_parent()
+	return false
 
 
 ## Rilascia il pulsante sotto il dito fuori dallo schermo: così non scatta il click.

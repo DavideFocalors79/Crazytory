@@ -490,60 +490,24 @@ func _seg_pick(i: int) -> void:
 
 func _show_swap(i: int) -> void:
 	var k: String = gs.offer_segs[i]
-	picker = Control.new()
-	picker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(picker)
-	var bg := ColorRect.new()
-	bg.color = Color("#0a1214ee")
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	picker.add_child(bg)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	picker.add_child(center)
-	var card := PanelContainer.new()
-	card.custom_minimum_size.x = 460
-	card.add_theme_stylebox_override("panel", Style.box(Style.PANEL, Style.GOLD, 8, 12, 3, Style.SHADOW, 18, 18))
-	center.add_child(card)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	card.add_child(v)
-	v.add_child(Style.title("Sostituisci"))
-	v.add_child(Style.wrapped("Quale spicchio togli per mettere %s?" % GameData.display_name(k), 17))
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(grid)
-	for x in GameData.KEYS:
-		if x == k or gs.cnt[x] <= 1:
-			continue
-		var b := PixelButton.make("", {"depth": 4, "radius": 8, "custom_minimum_size": Vector2(96, 84)})
-		var inner := VBoxContainer.new()
-		inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		inner.alignment = BoxContainer.ALIGNMENT_CENTER
-		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_theme_constant_override("separation", 2)
-		var ic := EmblemView.make("seg_" + x, 38.0)
-		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		inner.add_child(ic)
-		var l := Style.label("×%d" % gs.cnt[x], 16, Style.TXT, true)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_child(l)
-		b.add_child(inner)
-		b.pressed.connect(_swap.bind(i, x))
-		grid.add_child(b)
-	var cancel := Style.big("Annulla", Style.CYAN, 20, 50)
-	cancel.pressed.connect(_redo)
-	v.add_child(cancel)
+	var o := Overlay.new()
+	add_child(o)
+	var p := SealPicker.new(gs.slots, gs.seals, "nuovo spicchio %s" % GameData.display_name(k), k)
+	p.picked.connect(func(wheel_index: int) -> void:
+		_swap(i, wheel_index)
+		o.close()
+		o.queue_free()
+	)
+	o.show_content(p)
 
 
-func _swap(i: int, x: String) -> void:
+func _swap(i: int, wheel_index: int) -> void:
 	var k: String = gs.offer_segs[i]
+	var x: String = gs.slots[wheel_index]
 	gs.money -= gs.price(GameData.SEG_PRICE[k])
 	_shop_purchase()
 	gs.cnt[x] -= 1
 	gs.cnt[k] += 1
+	gs.slots[wheel_index] = k
 	gs.offer_segs[i] = ""
 	_redo()

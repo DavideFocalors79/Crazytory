@@ -21,7 +21,9 @@ func _ready() -> void:
 
 
 func _play_click() -> void:
-	var audio := get_node_or_null("/root/Audio")
+	if not is_inside_tree():
+		return
+	var audio := get_tree().root.get_node_or_null("Audio")
 	if audio != null:
 		Style.sfx("click")
 

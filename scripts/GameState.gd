@@ -287,6 +287,11 @@ func live_keys() -> Array:
 
 func build_wheel() -> void:
 	var c := counts()
+	# L'ordine è scelto una sola volta a inizio run. I sigilli sono legati
+	# all'indice fisico e non devono spostarsi tra un round e l'altro.
+	if not slots.is_empty():
+		_sync_wheel_counts(c)
+		return
 	var nums: Array = []
 	var bon: Array = []
 	for k in GameData.KEYS:
@@ -309,6 +314,27 @@ func build_wheel() -> void:
 		else:
 			slots.append(nums[a])
 			a += 1
+
+
+func _sync_wheel_counts(target: Dictionary) -> void:
+	var actual := {}
+	for k in slots:
+		actual[k] = int(actual.get(k, 0)) + 1
+	# Quando un effetto aggiunge spicchi, li appende in fondo. Se vengono tolti,
+	# togliamo da destra: gli indici precedenti (e i loro sigilli) restano fermi.
+	for k in GameData.KEYS:
+		var missing := int(target[k]) - int(actual.get(k, 0))
+		for i in maxi(0, missing):
+			slots.append(k)
+	for k in GameData.KEYS:
+		var extra := int(actual.get(k, 0)) - int(target[k])
+		var i := slots.size() - 1
+		while extra > 0 and i >= 0:
+			if slots[i] == k:
+				slots.remove_at(i)
+				seals.erase(str(i))
+				extra -= 1
+			i -= 1
 
 
 func roll_top() -> void:
