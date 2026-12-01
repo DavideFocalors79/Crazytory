@@ -3,11 +3,11 @@ extends RefCounted
 ## Illustrazioni disegnate col codice per jolly, potenziamenti, ruote e difficoltà.
 
 const TINTS := {
-	"coin": "#c9962e", "bank": "#c2587a", "tilt": "#3a7bd5", "hat": "#6a4c93", "fan": "#d9822b",
-	"ins": "#2f8f6b", "hot": "#c8452f", "tip": "#2f9e55", "lucky": "#3f9b4a", "lure": "#b03a48",
+	"coin": "#c9962e", "tilt": "#3a7bd5", "hat": "#6a4c93", "fan": "#d9822b",
+	"hot": "#c8452f", "tip": "#2f9e55", "lucky": "#3f9b4a", "lure": "#b03a48",
 	"rich": "#2c8a62", "wide": "#2a8fb5", "focus": "#8a3a3a", "rig": "#7a4cc2", "gold": "#b8932b",
 	"top5": "#d1a02a", "chips": "#2a7fb8", "slot": "#5b6f73", "reroll": "#2f9e55", "wheel_normal": "#2d6b78",
-	"wheel_hunt": "#8a3a3a", "wheel_flip": "#b8732b", "refund": "#3a6f9e",
+	"wheel_hunt": "#8a3a3a", "wheel_flip": "#b8732b",
 }
 
 const WHEEL_COLS := ["#ffd23f", "#29d3ff", "#ff7ad9", "#7dff6b", "#ff8a3d", "#a98bff", "#ff4d4d", "#ffffff"]
@@ -110,15 +110,6 @@ static func paint(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
 			_disc(ci, c, r, Color("#ffd23f"), 3.0)
 			ci.draw_arc(c, r * 0.72, 0.0, TAU, 28, Color("#c98a00"), 2.0)
 			_text(ci, "2", c, int(r * 1.1), Color.WHITE)
-		"bank":
-			_ellipse(ci, c + Vector2(-r * 0.05, r * 0.1), r * 0.9, r * 0.68, Color("#ff9ab0"))
-			_poly(ci, c, r, [[-0.45, -0.45], [-0.1, -0.62], [-0.05, -0.3]], Color("#ff7f9d"))
-			_ellipse(ci, c + Vector2(r * 0.85, r * 0.15), r * 0.2, r * 0.26, Color("#ff7f9d"))
-			_rect(ci, Rect2(c + Vector2(-r * 0.55, r * 0.55), Vector2(r * 0.28, r * 0.35)), Color("#ff7f9d"))
-			_rect(ci, Rect2(c + Vector2(r * 0.25, r * 0.55), Vector2(r * 0.28, r * 0.35)), Color("#ff7f9d"))
-			ci.draw_circle(c + Vector2(r * 0.5, -r * 0.12), r * 0.08, Style.LINE)
-			ci.draw_line(c + Vector2(-r * 0.25, -r * 0.5), c + Vector2(r * 0.15, -r * 0.5), Style.LINE, 3.0)
-			_disc(ci, c + Vector2(-r * 0.05, -r * 0.88), r * 0.22, Color("#ffd23f"))
 		"tilt", "wheel_normal", "wheel_hunt", "wheel_flip":
 			var cols: Array = ["#ffd23f", "#29d3ff", "#ff7ad9", "#7dff6b", "#ff8a3d", "#a98bff"]
 			if id == "wheel_normal":
@@ -137,10 +128,6 @@ static func paint(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
 		"fan":
 			SegIcon.paint(ci, "CT", c + Vector2(0, -r * 0.12), r * 1.9, Style.TXT)
 			_text(ci, "×2", c + Vector2(r * 0.45, r * 0.62), int(r * 0.9), Style.CYAN)
-		"ins":
-			_poly(ci, c, r, [[-0.75, -0.75], [0.75, -0.75], [0.75, 0.1], [0.0, 0.95], [-0.75, 0.1]], Color("#3a8bff"))
-			_rect(ci, Rect2(c + Vector2(-r * 0.12, -r * 0.5), Vector2(r * 0.24, r * 0.8)), Color.WHITE)
-			_rect(ci, Rect2(c + Vector2(-r * 0.4, -r * 0.22), Vector2(r * 0.8, r * 0.24)), Color.WHITE)
 		"hot":
 			_poly(ci, c, r, [[0.0, -1.0], [0.3, -0.5], [0.65, -0.15], [0.6, 0.5], [0.2, 0.92], [-0.3, 0.92], [-0.65, 0.45], [-0.6, -0.1], [-0.3, -0.35], [-0.2, -0.7]], Color("#ff7a2f"))
 			_poly(ci, c + Vector2(0, r * 0.28), r * 0.55, [[0.0, -0.8], [0.4, 0.0], [0.4, 0.55], [0.0, 0.85], [-0.4, 0.55], [-0.4, 0.0]], Color("#ffd23f"), false)
@@ -210,10 +197,6 @@ static func paint(ci: CanvasItem, id: String, c: Vector2, r: float) -> void:
 		"reroll":
 			_cw_arrow(ci, c, r * 0.62, -PI * 0.9, PI * 0.1, Color("#4ce08a"), r * 0.26)
 			_cw_arrow(ci, c, r * 0.62, PI * 0.1, PI * 1.1, Color("#4ce08a"), r * 0.26)
-		"refund":
-			_cw_arrow(ci, c, r * 0.9, -PI * 0.75, PI * 0.95, Color("#e8eef0"), r * 0.2)
-			_disc(ci, c, r * 0.5, Color("#ffd23f"), 3.0)
-			_text(ci, "1", c, int(r * 0.7), Color("#8a6b1f"))
 		"lock":
 			ci.draw_arc(c + Vector2(0, -r * 0.2), r * 0.45, PI, TAU, 16, Style.LINE, r * 0.34)
 			ci.draw_arc(c + Vector2(0, -r * 0.2), r * 0.45, PI, TAU, 16, Style.MUTED, r * 0.18)

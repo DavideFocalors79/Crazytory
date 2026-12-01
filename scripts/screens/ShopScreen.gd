@@ -9,6 +9,7 @@ var column: VBoxContainer
 var scroll: ScrollContainer
 var picker: Control
 var note := ""
+var chose_bought := false
 
 
 func _init() -> void:
@@ -38,6 +39,7 @@ func _init() -> void:
 
 func run(state: GameState) -> void:
 	gs = state
+	chose_bought = false
 	_build()
 	position.y = get_viewport_rect().size.y
 	create_tween().tween_property(self, "position:y", 0.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -82,9 +84,9 @@ func _build() -> void:
 	bar.add_theme_constant_override("separation", 10)
 	column.add_child(bar)
 	var next := Style.big("Prossimo round", Style.RED, 22, 62)
-	next.pressed.connect(func() -> void: finished.emit())
+	next.pressed.connect(_finish_shop)
 	bar.add_child(next)
-	var rr := 2 + gs.reroll
+	var rr := 0 if gs.next_reroll_free else 2 + gs.reroll
 	var reroll := Style.big("Nuova offerta  $%d" % rr, Style.GREEN, 18, 62)
 	reroll.set_enabled(gs.money >= rr)
 	reroll.pressed.connect(_reroll)
@@ -92,6 +94,10 @@ func _build() -> void:
 	var lv_btn := Style.big("Ruota", Style.PURPLE, 18, 62)
 	lv_btn.pressed.connect(_show_levels)
 	bar.add_child(lv_btn)
+	if gs.has_joker("maintenance") and gs.maintenance_uses < 3:
+		var maintenance := Style.big("Manutenzione %d/3" % gs.maintenance_uses, Style.PURPLE, 17, 62)
+		maintenance.pressed.connect(_maintenance_pick_add)
+		bar.add_child(maintenance)
 
 	if note != "":
 		var nl := Style.wrapped(note, 16, Style.GOLD, true)
@@ -138,7 +144,7 @@ func _build() -> void:
 	if gs.offer_jokers.is_empty():
 		jp[1].add_child(Style.label("Esaurito", 18, Style.MUTED))
 	for j in gs.offer_jokers:
-		var price := gs.price(j["p"])
+		var price := _joker_price(j["p"])
 		var can := gs.money >= price and gs.jokers.size() < gs.joker_slots
 		jp[1].add_child(CardSlot.make(GameData.joker_card(j), {
 			"price": price, "affordable": gs.money >= price, "caption": j["n"],
@@ -206,6 +212,7 @@ func _build() -> void:
 
 
 func _redo() -> void:
+	SaveData.save_run(gs)
 	_build.call_deferred()
 
 
@@ -216,7 +223,8 @@ func _buy_cons(id: String) -> void:
 	gs.money -= price
 	gs.add_consumable(id)
 	gs.offer_cons.erase(id)
-	Audio.play_sfx("buy")
+	_shop_purchase()
+	_play_sfx("buy")
 	note = ""
 	_redo()
 
@@ -226,13 +234,16 @@ func _take_reward() -> void:
 		return
 	gs.add_consumable(gs.boss_reward)
 	gs.boss_reward = ""
-	Audio.play_sfx("bonus")
+	_play_sfx("bonus")
 	note = ""
 	_redo()
 
 
 func _use_cons(i: int) -> void:
 	var r := gs.use_consumable(i)
+	gs.round_had_no_cons = false
+	gs.ante_had_consumable = true
+	_record_unlock("consumables_used")
 	note = r["msg"]
 	if Card.current != null and is_instance_valid(Card.current):
 		Card.current.set_selected(false)
@@ -241,6 +252,9 @@ func _use_cons(i: int) -> void:
 
 func _sell_cons(i: int) -> void:
 	gs.sell_consumable(i)
+	_record_unlock("consumables_sold")
+	if gs.has_joker("smoke_seller"):
+		gs.money += 2
 	note = ""
 	if Card.current != null and is_instance_valid(Card.current):
 		Card.current.set_selected(false)
@@ -258,12 +272,15 @@ func _show_levels() -> void:
 
 func _buy(id: String) -> void:
 	var j := GameData.joker(id)
-	var price := gs.price(j["p"])
-	if gs.money < price or gs.has_joker(id) or gs.jokers.size() >= gs.joker_slots:
+	var price := _joker_price(j["p"])
+	if gs.money < price or id in gs.jokers or gs.jokers.size() >= gs.joker_slots:
 		return
 	gs.money -= price
 	gs.jokers.append(id)
-	Audio.play_sfx("buy")
+	gs.next_vip_free = false
+	_record_unlock("jokers_bought")
+	_shop_purchase()
+	_play_sfx("buy")
 	gs.offer_jokers = gs.offer_jokers.filter(func(o: Dictionary) -> bool: return o["id"] != id)
 	_redo()
 
@@ -271,6 +288,8 @@ func _buy(id: String) -> void:
 func _sell(id: String) -> void:
 	gs.jokers.erase(id)
 	gs.money += gs.sell_value(id)
+	if id == "anti_boss_shield":
+		gs.ignore_next_boss = true
 	_redo()
 
 
@@ -282,18 +301,164 @@ func _upgrade(id: String, price: int) -> void:
 		gs.start += 25
 	elif id == "slot":
 		gs.joker_slots += 1
-	Audio.play_sfx("buy")
+	_shop_purchase()
+	_play_sfx("buy")
 	_redo()
 
 
 func _reroll() -> void:
-	var cost := 2 + gs.reroll
+	var cost := 0 if gs.next_reroll_free else 2 + gs.reroll
 	if gs.money < cost:
 		return
 	gs.money -= cost
-	gs.reroll += 1
+	gs.next_reroll_free = false
+	if cost > 0:
+		gs.reroll += 1
 	gs.roll_offers()
 	_redo()
+
+
+func _joker_price(base: int) -> int:
+	if gs.next_vip_free:
+		return 0
+	var p := gs.price(base)
+	if gs.has_joker("dealer_discount"):
+		p = maxi(1, p - 1)
+	return p
+
+
+func _shop_purchase() -> void:
+	chose_bought = true
+	gs.shop_buys_this_visit += 1
+	gs.purchases_since_free_joker += 1
+	_record_unlock("shop_buys_all")
+	if gs.shop_buys_this_visit >= 4:
+		_record_unlock("four_shop_buys")
+	if gs.purchases_since_free_joker >= 3 and gs.has_joker("vip_customer"):
+		gs.next_vip_free = true
+		gs.purchases_since_free_joker = 0
+	if gs.has_joker("regular_customer") and randf() < 0.5 and gs.free_cons_slots() > 0:
+		var briscola := GameData.CONSUMABLES.filter(func(c: Dictionary) -> bool: return c["kind"] != "arcana")
+		gs.add_consumable(briscola.pick_random()["id"])
+
+
+func _finish_shop() -> void:
+	if not chose_bought and gs.shop_buys_this_visit == 0:
+		_record_unlock("empty_shops")
+		if gs.has_joker("deal_hunter"):
+			gs.next_reroll_free = true
+	if gs.has_joker("stonks") and not gs.consumables.is_empty() and gs.free_cons_slots() > 0:
+		gs.add_consumable(gs.consumables.pick_random())
+	gs.shop_buys_this_visit = 0
+	finished.emit()
+
+
+func _maintenance_pick_add() -> void:
+	picker = Control.new()
+	picker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(picker)
+	var bg := ColorRect.new()
+	bg.color = Color("#0a1214ee")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	picker.add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	picker.add_child(center)
+	var card := PanelContainer.new()
+	card.custom_minimum_size.x = 460
+	card.add_theme_stylebox_override("panel", Style.box(Style.PANEL, Style.GOLD, 8, 12, 3, Style.SHADOW, 18, 18))
+	center.add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	card.add_child(v)
+	v.add_child(Style.title("Manutenzione"))
+	v.add_child(Style.wrapped("Scegli lo spicchio da aggiungere gratuitamente.", 16))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(grid)
+	for k in GameData.KEYS:
+		var b := PixelButton.make("", {"depth": 4, "radius": 8, "custom_minimum_size": Vector2(96, 84)})
+		var inner := VBoxContainer.new()
+		inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		inner.alignment = BoxContainer.ALIGNMENT_CENTER
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(EmblemView.make("seg_" + k, 38.0))
+		b.add_child(inner)
+		b.pressed.connect(_maintenance_pick_remove.bind(k))
+		grid.add_child(b)
+	var cancel := Style.big("Annulla", Style.CYAN, 20, 50)
+	cancel.pressed.connect(_redo)
+	v.add_child(cancel)
+
+
+func _maintenance_pick_remove(add_k: String) -> void:
+	picker.queue_free()
+	picker = Control.new()
+	picker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(picker)
+	var bg := ColorRect.new()
+	bg.color = Color("#0a1214ee")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	picker.add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	picker.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.x = 460
+	panel.add_theme_stylebox_override("panel", Style.box(Style.PANEL, Style.GOLD, 8, 12, 3, Style.SHADOW, 18, 18))
+	center.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	panel.add_child(v)
+	v.add_child(Style.title("Sostituisci"))
+	v.add_child(Style.wrapped("Scegli lo spicchio da togliere per aggiungere %s." % GameData.display_name(add_k), 16))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(grid)
+	for k in GameData.KEYS:
+		if k == add_k or gs.cnt[k] <= 1:
+			continue
+		var b := PixelButton.make("", {"depth": 4, "radius": 8, "custom_minimum_size": Vector2(96, 84)})
+		var inner := VBoxContainer.new()
+		inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		inner.alignment = BoxContainer.ALIGNMENT_CENTER
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(EmblemView.make("seg_" + k, 38.0))
+		var n := Style.label("×%d" % gs.cnt[k], 14, Style.TXT, true)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		inner.add_child(n)
+		b.add_child(inner)
+		b.pressed.connect(_maintenance_swap.bind(add_k, k))
+		grid.add_child(b)
+	var cancel := Style.big("Annulla", Style.CYAN, 20, 50)
+	cancel.pressed.connect(_redo)
+	v.add_child(cancel)
+
+
+func _maintenance_swap(add_k: String, remove_k: String) -> void:
+	gs.cnt[remove_k] -= 1
+	gs.cnt[add_k] += 1
+	gs.maintenance_uses += 1
+	if gs.maintenance_uses >= 3:
+		gs.jokers.erase("maintenance")
+	_redo()
+
+
+func _record_unlock(event: String) -> void:
+	for id in SaveData.record_joker_event(event):
+		note = "Sbloccato: " + GameData.joker(id).get("n", "???")
+
+
+func _play_sfx(name: String) -> void:
+	var audio := get_node_or_null("/root/Audio")
+	if audio != null:
+		Style.sfx(name)
 
 
 func _seg_pick(i: int) -> void:
@@ -359,6 +524,7 @@ func _show_swap(i: int) -> void:
 func _swap(i: int, x: String) -> void:
 	var k: String = gs.offer_segs[i]
 	gs.money -= gs.price(GameData.SEG_PRICE[k])
+	_shop_purchase()
 	gs.cnt[x] -= 1
 	gs.cnt[k] += 1
 	gs.offer_segs[i] = ""

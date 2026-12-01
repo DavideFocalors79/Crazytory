@@ -154,20 +154,47 @@ func _slider_row(text: String, desc: String, value: float, changed: Callable) ->
 
 
 func _build_general() -> void:
+	var audio := Style.audio()
 	_heading("Generale", "Effetti dell'interfaccia e del gioco.")
-	_toggle_row("Effetti sonori", "Pulsanti, ruota, moneta, bonus, shop e vittorie.", Audio.sfx_enabled, Audio.set_sfx_enabled)
-	_slider_row("Volume effetti", "Il volume dei suoni brevi, separato dalla musica.", Audio.sfx_volume, Audio.set_sfx_volume)
+	_toggle_row("Effetti sonori", "Pulsanti, ruota, moneta, bonus, shop e vittorie.", audio.sfx_enabled, audio.set_sfx_enabled)
+	_slider_row("Volume effetti", "Il volume dei suoni brevi, separato dalla musica.", audio.sfx_volume, audio.set_sfx_volume)
 	_note("Le altre categorie appariranno qui quando aggiungeremo nuove opzioni.")
 
 
 func _build_music() -> void:
+	var audio := Style.audio()
 	_heading("Musica", "Musica di sottofondo, separata dagli effetti sonori.")
-	_toggle_row("Musica di sottofondo", "Si ripete automaticamente durante menu e partita.", Audio.music_enabled, Audio.set_music_enabled)
-	_slider_row("Volume musica", "Il volume del brano di sottofondo.", Audio.music_volume, Audio.set_music_volume)
+	_toggle_row("Musica di sottofondo", "Si ripete automaticamente durante menu e partita.", audio.music_enabled, audio.set_music_enabled)
+	_music_picker(audio)
+	_slider_row("Volume musica", "Il volume del brano di sottofondo.", audio.music_volume, audio.set_music_volume)
 	var status := "Mancante: audio/music/background.ogg"
-	if Audio.music_available:
-		status = "Brano caricato"
+	if audio.music_available:
+		status = "%d brani disponibili" % audio.tracks.size()
 	_note(status)
+
+
+func _music_picker(audio: Node) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Style.box(Style.RAISED, Style.LINE, 0, 10, 2, Style.SHADOW, 12, 10))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	p.add_child(v)
+	v.add_child(Style.label("Brano", 18, Style.TXT, true))
+	v.add_child(Style.label("Scegli uno dei file presenti nella cartella audio/music.", 14, Style.MUTED))
+	var picker := OptionButton.new()
+	picker.custom_minimum_size.y = 42
+	picker.add_theme_font_override("font", Style.font(true))
+	picker.add_theme_font_size_override("font_size", 15)
+	if audio.tracks.is_empty():
+		picker.add_item("Nessun brano")
+		picker.disabled = true
+	else:
+		for i in audio.tracks.size():
+			picker.add_item(audio.track_name(audio.tracks[i]))
+		picker.select(audio.track_index())
+		picker.item_selected.connect(func(index: int) -> void: audio.set_track(index))
+	v.add_child(picker)
+	content_holder.add_child(p)
 
 
 func _note(text: String) -> void:
@@ -180,8 +207,9 @@ func _note(text: String) -> void:
 
 
 func _reset_audio() -> void:
-	Audio.set_music_enabled(true)
-	Audio.set_music_volume(0.65)
-	Audio.set_sfx_enabled(true)
-	Audio.set_sfx_volume(0.75)
+	var audio := Style.audio()
+	audio.set_music_enabled(true)
+	audio.set_music_volume(0.65)
+	audio.set_sfx_enabled(true)
+	audio.set_sfx_volume(0.75)
 	_show(active)

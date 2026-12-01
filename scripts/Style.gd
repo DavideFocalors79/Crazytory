@@ -42,6 +42,17 @@ static func font(bold: bool = false) -> Font:
 	return _fonts[weight]
 
 
+static func audio() -> Node:
+	var loop := Engine.get_main_loop()
+	return loop.root.get_node_or_null("/root/Audio") if loop is SceneTree else null
+
+
+static func sfx(name: String, pitch: float = 1.0, volume_db: float = -5.0) -> void:
+	var manager := audio()
+	if manager != null:
+		manager.play_sfx(name, pitch, volume_db)
+
+
 static func make_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font = font(false)

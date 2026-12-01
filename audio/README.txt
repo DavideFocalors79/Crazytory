@@ -8,6 +8,16 @@ Puoi usare anche:
   audio/music/background.mp3
   audio/music/background.wav
 
+PUOI AGGIUNGERE PIU' BRANI
+Tutti i file .ogg, .mp3 e .wav messi in audio/music compaiono automaticamente in:
+  Impostazioni > Musica > Brano
+
+Il nome mostrato viene preso dal nome del file; "_" e "-" diventano spazi.
+Esempio:
+  audio/music/coin_roll.ogg  -> "Coin Roll"
+
+Il brano scelto resta salvato. Se lo rimuovi, il gioco seleziona il primo disponibile.
+
 Formato consigliato: OGG Vorbis, stereo, 44.1 kHz o 48 kHz, almeno 32 secondi.
 La musica va caricata da Godot una volta, poi viene ripetuta in loop.
 Nel browser il primo play parte solo dopo il primo tocco/click (limite del browser).

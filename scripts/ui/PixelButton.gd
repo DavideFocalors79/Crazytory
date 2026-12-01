@@ -17,7 +17,13 @@ var raise := 0
 
 
 func _ready() -> void:
-	pressed.connect(func() -> void: Audio.play_sfx("click"))
+	pressed.connect(_play_click)
+
+
+func _play_click() -> void:
+	var audio := get_node_or_null("/root/Audio")
+	if audio != null:
+		Style.sfx("click")
 
 
 static func make(t: String, opts: Dictionary = {}) -> PixelButton:

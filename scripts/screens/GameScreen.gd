@@ -41,6 +41,8 @@ var jokers_box: HFlowContainer
 var overlay: Overlay
 var confetti: Confetti
 var _jokers_sig := ""
+var pending_unlocks: Array = []
+var pending_end: Array = []
 
 
 func _ready() -> void:
@@ -229,8 +231,54 @@ func begin(state: GameState) -> void:
 		busy = true
 		_shop_then_next()
 	else:
-		_after_blind_started(gs.pts == 0 and gs.chips == gs.start + (50 if gs.has_joker("bank") else 0))
+		_after_blind_started(gs.pts == 0 and gs.chips == gs.start)
 		SaveData.save_run(gs)
+	_consume_unlock_notices()
+	_show_next_unlock.call_deferred()
+
+
+## Chiamare questa funzione quando avviene una condizione di sblocco futura.
+## I requisiti si definiscono in GameData.JOKERS; questo metodo gestisce popup e salvataggio.
+func record_joker_event(event: String, amount: int = 1) -> void:
+	SaveData.record_joker_event(event, amount)
+	for id in SaveData.unlock_notices():
+		if not pending_unlocks.has(id):
+			pending_unlocks.append(id)
+	_show_next_unlock.call_deferred()
+
+
+func _consume_unlock_notices() -> void:
+	for id in SaveData.unlock_notices():
+		if not pending_unlocks.has(id):
+			pending_unlocks.append(id)
+
+
+func _show_next_unlock() -> void:
+	if pending_unlocks.is_empty() or overlay.visible or busy:
+		return
+	var id: String = pending_unlocks.pop_front()
+	var j := GameData.joker(id)
+	if j.is_empty():
+		return
+	SaveData.dismiss_unlock_notice(id)
+	Style.sfx("bonus")
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.add_child(Style.title("Jolly sbloccato!"))
+	var slot := CardSlot.make(GameData.joker_card(j), {"size": Vector2(132, 176)})
+	slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(slot)
+	v.add_child(Style.wrapped(j["n"], 22, Style.GOLD, true))
+	v.add_child(Style.wrapped(j["d"], 16))
+	var ok := Style.big("Fantastico!", Style.CYAN, 20, 52)
+	ok.pressed.connect(func() -> void:
+		overlay.close()
+		if pending_unlocks.is_empty() and not pending_end.is_empty():
+			_show_pending_end.call_deferred()
+		else:
+			_show_next_unlock.call_deferred())
+	v.add_child(ok)
+	overlay.show_content(v)
 
 
 func _after_blind_started(intro: bool = true) -> void:
@@ -244,6 +292,41 @@ func _after_blind_started(intro: bool = true) -> void:
 
 
 func _show_intro() -> void:
+	if gs.boss != null and gs.has_joker("countermeasure"):
+		_show_boss_choice()
+		return
+	_show_intro_banner()
+
+
+func _show_boss_choice() -> void:
+	var choices: Array = [gs.boss]
+	var pool: Array = GameData.BOSSES.duplicate()
+	pool.erase(gs.boss)
+	pool.shuffle()
+	choices.append(pool[0])
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.add_child(Style.title("Contromisura"))
+	v.add_child(Style.wrapped("Scegli quale effetto boss affrontare.", 16))
+	for boss in choices:
+		var b := Style.big(boss["t"], Style.RED if boss["id"] != gs.boss["id"] else Style.ORANGE, 18, 58)
+		b.pressed.connect(_pick_boss.bind(boss))
+		v.add_child(b)
+	overlay.show_content(v)
+
+
+func _pick_boss(boss: Dictionary) -> void:
+	gs.boss = boss
+	gs.ban = ""
+	if boss["id"] == "ban":
+		gs.ban = gs.live_keys().pick_random()
+	gs.roll_top()
+	overlay.close()
+	_render()
+	_show_intro_banner.call_deferred()
+
+
+func _show_intro_banner() -> void:
 	var holder := CenterContainer.new()
 	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -310,11 +393,44 @@ func _repeat() -> void:
 	_render()
 
 
-func _spin() -> void:
+func _spin(free: bool = false) -> void:
 	if busy or gs.tot() == 0:
 		return
 	busy = true
+	gs.round_spins += 1
+	gs.spin_was_started_low = gs.chips < 25
+	# Una partita non può conservare un requisito di puntata massima se un giro lo viola.
+	for k in gs.bets:
+		gs.ante_bet_types[k] = 1
+		var amount := int(gs.bets[k])
+		gs.round_max_bet = maxi(gs.round_max_bet, amount)
+		gs.round_bet_types[k] = 1
+		if amount > 10:
+			gs.round_violation_max10 = true
+		if amount > 5:
+			gs.round_violation_max5 = true
+		if gs.round_max_bet == amount:
+			gs.round_max_bet_key = k
+	if gs.bets.size() != 1:
+		gs.round_violation_single_slot = true
+		gs.ante_single_slot = false
+	if gs.round_spins == 5 and gs.pts * 2 < gs.target() and gs.chips < 250:
+		gs.round_comeback_ready = true
+	if gs.round_spins == 1:
+		gs.cycles_repeats = 0
+	# Prestito lampo: una volta per partita, prima di puntare il giro.
+	if gs.has_joker("flash_loan") and not gs.loan_used and gs.chips < 10:
+		gs.chips += 20
+		gs.loan_used = true
+		gs.loan_round = gs.b
 	gs.last = gs.bets.duplicate()
+	# Top Slot Assicurato e Bussola agiscono prima del giro.
+	var top_key := str(gs.top.keys()[0]) if not gs.top.is_empty() else ""
+	if top_key != "" and not gs.bets.has(top_key):
+		_record("unbet_top")
+		if gs.has_joker("safe_top"):
+			gs.money += 1
+		gs.round_hit_unbet_spin = true
 	if gs.has_joker("lure") and gs.top.size() > 0:
 		var kk: String = gs.top.keys()[0]
 		var best := ""
@@ -323,7 +439,9 @@ func _spin() -> void:
 				best = k
 		if best != "" and best != kk:
 			gs.top = {best: gs.top[kk]}
-	gs.chips -= gs.tot()
+	if not free:
+		gs.chips -= gs.tot()
+	gs.round_became_low = gs.round_became_low or gs.chips < 10
 	_render()
 
 	var n := gs.slots.size()
@@ -339,15 +457,34 @@ func _spin() -> void:
 			i = cands.pick_random()
 			rigged = true
 		gs.forced = ""
+	# Freno d'Emergenza: una sola correzione nel round, dopo essere scesi sotto 100.
+	elif gs.has_joker("emergency_brake") and not gs.emergency_used and gs.chips < 100:
+		var wanted := true
+		for k in gs.bets:
+			if gs.slots[i] == k:
+				wanted = false
+				break
+		if wanted and not gs.bets.is_empty():
+			var candidates: Array = []
+			var key := ""
+			for k in gs.bets:
+				if key == "" or gs.bets[k] > gs.bets[key]:
+					key = k
+			for j in n:
+				if gs.slots[j] == key:
+					candidates.append(j)
+			if not candidates.is_empty():
+				i = candidates.pick_random()
+				gs.emergency_used = true
 	wheel.glow = rigged
 	var a := 360.0 / n
 	var ctr := (i + 0.5) * a + (randf() - 0.5) * a * 0.7
 	cur = cur - fposmod(cur, 360.0) + 360.0 * 6.0 + (360.0 - ctr)
-	Audio.play_sfx("wheel_spin")
+	Style.sfx("wheel_spin")
 	wheel.spin_to(cur)
 	_msg("Il tarocco guida la ruota…" if rigged else "Si gira…")
 	await Style.sleep(self, 4.2)
-	Audio.play_sfx("wheel_land")
+	Style.sfx("wheel_land")
 	wheel.glow = false
 	await _resolve(gs.slots[i])
 	busy = false
@@ -360,14 +497,28 @@ func _resolve(k: String) -> void:
 	var st: int = int(gs.bets.get(k, 0))
 	var lost: int = gs.tot() - st
 	var nm := GameData.display_name(k)
-	var ins := 0
-	if gs.has_joker("ins") and lost > 0:
-		ins = floori(lost * 0.25)
-		gs.chips += ins
 	if st == 0:
 		gs.streak = 0
-		Audio.play_sfx("lose", 1.0, -9.0)
-		_msg("Uscito %s. Perso %d%s." % [nm, lost, " (rimborso %d)" % ins if ins > 0 else ""])
+		Style.sfx("lose", 1.0, -9.0)
+		gs.round_losses += 1
+		gs.round_loss_streak += 1
+		gs.round_max_loss_streak = maxi(gs.round_max_loss_streak, gs.round_loss_streak)
+		gs.loss_streak += 1
+		gs.consecutive_bonus_wins = 0
+		gs.numeric_win_streak = 0
+		gs.big_win_streak = 0
+		gs.last_unbet_result = k
+		gs.round_became_low = gs.round_became_low or gs.chips < 10
+		if gs.has_joker("minimum_cover") and gs.bets.size() >= 4:
+			gs.chips += 5 * gs.bets.size()
+		if gs.bets.size() == 6:
+			gs.round_six_bet_nonwin = true
+		# Penalty dei due jolly ad alto rischio.
+		if gs.has_joker("dry_bet") and gs.bets.size() == 1:
+			gs.chips -= floori(gs.chips * 0.1)
+		elif gs.has_joker("all_in_red") and gs.bets.size() == 1:
+			gs.chips -= floori(gs.chips * 0.2)
+		_msg("Uscito %s. Perso %d." % [nm, lost])
 		gs.clear_bets()
 		_render()
 		return
@@ -383,28 +534,46 @@ func _resolve(k: String) -> void:
 		if gs.boss != null and gs.boss["id"] == "half":
 			m /= 2.0
 	else:
-		m = gs.number_pay(k)
+		m = _number_base(k)
 		if gs.boss != null and gs.boss["id"] == "nonum":
 			m = maxf(1.0, m - 1.0)
 		if gs.has_joker("lucky") and randf() < 0.2:
 			m *= 2.0
 	m *= float(gs.top.get(k, 1))
+	m *= _joker_score_factor(k, st)
+	# Top Slot su più caselle.
+	var top_value := int(gs.top.values()[0]) if not gs.top.is_empty() else 0
+	if top_value > 0 and gs.has_joker("silver_hack") and not (k in gs.top):
+		m *= float(top_value)
+	elif top_value > 0 and k in gs.top:
+		# Il Top Slot normale è già incluso in m sopra.
+		pass
+	elif top_value > 0 and gs.has_joker("double_jackpot") and not gs.double_jackpot_used:
+		var sorted_keys := gs.bets.keys()
+		sorted_keys.sort_custom(func(a, b): return int(gs.bets[a]) > int(gs.bets[b]))
+		if sorted_keys.size() > 1 and str(gs.top.keys()[0]) == sorted_keys[0] and k == sorted_keys[1]:
+			m *= float(top_value)
+			gs.double_jackpot_used = true
+	# Nagito paga x4 o niente.
+	if gs.has_joker("nagito"):
+		m = m * 4.0 if randf() < 0.5 else 0.0
 
 	var win := roundi(st * m * jm)
-	# i chip sono un budget da spendere: la vincita dà solo punti. Con la Cauzione torna la puntata vincente.
-	gs.chips += st if gs.has_joker("refund") else 0
 	gs.pts += win
+	if gs.has_joker("minimum_cover") and gs.bets.size() >= 4:
+		gs.chips += 5 * (gs.bets.size() - 1)
 	if gs.has_joker("tip"):
 		gs.money += 1
 	var lvl_txt := " Liv.%d" % lvl if lvl > 0 else ""
 	_msg("%s%s: %d × %s%s = +%d punti%s" % [nm, lvl_txt, st, Style.fmt(m), (" × %.2f" % jm) if jm > 1.0 else "", win, (" · perso %d" % lost) if lost > 0 else ""])
+	_track_win(k, win)
 	gs.clear_bets()
 	_render()
 	_fx(win)
 
 
 func _play_bonus(k: String) -> int:
-	Audio.play_sfx("bonus")
+	Style.sfx("bonus")
 	var game: Control
 	match k:
 		"CF": game = CoinFlipGame.new()
@@ -417,21 +586,202 @@ func _play_bonus(k: String) -> int:
 	return v
 
 
+func _record(event: String, amount: int = 1) -> void:
+	record_joker_event(event, amount)
+
+
+func _number_base(k: String) -> float:
+	var m := gs.number_pay(k)
+	if k == "2" and gs.has_joker("two_faces"):
+		m += 1.0
+	elif k == "5" and gs.has_joker("five_fold"):
+		m += 1.0
+	elif k == "10" and gs.has_joker("perfect_ten"):
+		m += 2.0
+	return m
+
+
+func _joker_score_factor(k: String, _stake: int) -> float:
+	var f := 1.0
+	var is_number := not GameData.is_bonus(k)
+	var keys: Array = gs.bets.keys()
+	if is_number and gs.has_joker("number_hunter_c"):
+		f += 0.20
+	if is_number and gs.has_joker("number_hunter_u"):
+		f += gs.number_hunt_bonus
+	if keys.size() == 1 and gs.has_joker("specialist"):
+		f += 0.35
+	if is_number and ["1", "2", "5", "10"].all(func(x): return gs.bets.has(x)) and gs.has_joker("rising_scale"):
+		f += 0.50
+	var numeric_keys: Array = keys.filter(func(x): return not GameData.is_bonus(x))
+	if is_number and numeric_keys.size() == 2 and gs.live_keys().filter(func(x): return not GameData.is_bonus(x)).size() / 2 == numeric_keys.size() and gs.has_joker("loaded_die"):
+		f += 0.25
+	if is_number and (k == "2" or k == "10") and keys.all(func(x): return x == "2" or x == "10") and gs.has_joker("even_time"):
+		f += 0.20
+	if is_number and gs.has_joker("hot_number"):
+		f += 0.20 * gs.numeric_win_streak
+	if k in gs.lucky_slices and gs.has_joker("lucky_slice_plus"):
+		f += 0.50
+	if gs.has_joker("violet_carrot") or gs.has_joker("carrot"):
+		f *= 1.5 if gs.has_joker("violet_carrot") else 1.0
+		f *= 2.0 if gs.has_joker("carrot") else 1.0
+	if keys.size() == 1 and gs.has_joker("dry_bet"):
+		f += 0.50
+	if keys.size() == 1 and gs.has_joker("all_in_red"):
+		f *= 30.0
+	var max_bet := 0
+	for value in gs.bets.values():
+		max_bet = maxi(max_bet, int(value))
+	if max_bet <= 10 and gs.has_joker("prudent_double"):
+		f += 1.0
+	if max_bet <= 5 and gs.has_joker("minimum_bet"):
+		f += 0.75
+	var highest_key := ""
+	for key in gs.bets:
+		if highest_key == "" or int(gs.bets[key]) > int(gs.bets[highest_key]):
+			highest_key = key
+	if k == highest_key and gs.has_joker("heavy_hand"):
+		f += 0.20
+	if k == "CF" and gs.has_joker("cf_fan"):
+		f += 0.25
+	if k == "CH" and gs.has_joker("treasure_hunt"):
+		f += 0.30
+	if k == "PA" and gs.has_joker("gold_ball"):
+		f += 0.30
+	if k == "CT" and gs.has_joker("showtime"):
+		f += 0.25
+	if GameData.is_bonus(k):
+		if gs.has_joker("chain_bonus") and gs.round_bonus_types.size() > 0:
+			f += 0.25
+		if gs.has_joker("bonus_fanatics"):
+			f += minf(1.20, 0.30 * gs.round_bonus_types.size())
+		if gs.has_joker("house_wins"):
+			f += 0.20
+		if gs.has_joker("inception"):
+			f += 0.20 * gs.run_bonus_types.get("CT", 0)
+	elif gs.has_joker("house_wins"):
+		f -= 0.10
+	if gs.has_joker("bonus_return") and gs.loss_streak >= 1:
+		f += 1.20
+	if top_value_for(k) >= 10 and gs.has_joker("historic_max"):
+		f += 0.25
+	if keys.size() <= 3 and gs.has_joker("tight_net"):
+		f += 0.50
+	if gs.has_joker("full_wheel") and gs.counts().values().all(func(x): return int(x) > 0):
+		f += 0.20
+	if gs.big_win_streak >= 3 and gs.has_joker("unstoppable"):
+		f += 0.50
+	if gs.chips < 50 and gs.has_joker("last_spin"):
+		f += 1.50
+	if gs.round_comeback_ready and gs.has_joker("comeback"):
+		f += 0.30
+	if gs.b % 3 == 1 and gs.has_joker("long_round"):
+		f += 0.50
+	elif gs.b % 3 == 0 and gs.has_joker("long_round"):
+		f -= 0.30
+	if gs.b % 3 == 2 and gs.has_joker("boss_tax"):
+		f += 0.30
+	elif gs.b % 3 != 2 and gs.has_joker("boss_tax"):
+		f -= 0.10
+	if gs.has_joker("solo_leveling"):
+		f += 0.15 * gs.bosses_won_run
+	return maxf(0.0, f)
+
+
+func top_value_for(k: String) -> int:
+	if k in gs.top:
+		return int(gs.top[k])
+	return 0
+
+
+func _track_win(k: String, win: int) -> void:
+	var prior_losses := gs.loss_streak
+	gs.round_loss_streak = 0
+	gs.round_win_types[k] = 1
+	gs.run_win_types[k] = 1
+	gs.round_last_win_bonus = GameData.is_bonus(k)
+	if GameData.is_bonus(k):
+		gs.numeric_win_streak = 0
+		gs.round_bonus_types[k] = 1
+		gs.run_bonus_types[k] = int(gs.run_bonus_types.get(k, 0)) + 1
+		gs.run_bonus_wins += 1
+		gs.consecutive_bonus_wins += 1
+		_record("cf_wins") if k == "CF" else 0
+		_record("ch_wins") if k == "CH" else 0
+		_record("pa_wins") if k == "PA" else 0
+		_record("ct_wins") if k == "CT" else 0
+		if gs.has_joker("coin_collector") and k == "CF":
+			gs.money += 3
+		if gs.has_joker("gold_ticket"):
+			gs.money += 2
+		_record("cf_win_rich") if k == "CF" and gs.money >= 20 else 0
+		_record("ct_wins_run15") if k == "CT" and int(gs.run_bonus_types.get("CT", 0)) >= 15 else 0
+		_record("three_bonus_streak") if gs.consecutive_bonus_wins >= 3 else 0
+		if gs.has_joker("free_spin") and gs.run_bonus_wins % 3 == 0:
+			gs.pending_free_repeats += 1
+		if k in gs.top and gs.has_joker("cycles") and gs.cycles_repeats < 3:
+			gs.pending_free_repeats += 1
+			gs.cycles_repeats += 1
+	else:
+		gs.consecutive_bonus_wins = 0
+		gs.numeric_win_streak += 1
+		gs.number_hunt_bonus += 0.05 if gs.has_joker("number_hunter_u") else 0.0
+		_record("numeric_wins")
+		_record("numeric_caselle_wins")
+		_record("numeric_streak_2") if gs.numeric_win_streak >= 2 else 0
+		_record("win_spin_%s" % k) if k in ["5", "10"] else 0
+	if gs.bets.size() == 4 and ["1", "2", "5", "10"].all(func(x): return gs.bets.has(x)):
+		gs.round_scale_condition_met = true
+	if gs.bets.size() == 2 and gs.bets.keys().all(func(x): return not GameData.is_bonus(x)):
+		gs.round_two_numbers_condition_met = true
+	if gs.bets.keys().all(func(x): return x == "2" or x == "10"):
+		gs.round_even_only_condition_met = true
+	gs.big_win_streak = gs.big_win_streak + 1 if win >= 100 else 0
+	_record("four_100_wins") if gs.big_win_streak >= 4 else 0
+	if gs.numeric_win_streak == 0 and win < 100:
+		gs.big_win_streak = 0
+	if k in gs.top:
+		var tm := int(gs.top[k])
+		_record("top_slot_hits")
+		_record("top10_win") if tm >= 10 else 0
+		_record("top50_win") if tm >= 50 else 0
+		_record("top100_win") if tm >= 100 else 0
+		_record("top200_win") if tm >= 200 else 0
+	else:
+		gs.round_only_top = false
+	_record("two_bonuses_round") if gs.round_bonus_types.size() >= 2 else 0
+	_record("two_bonus_types_round") if gs.round_bonus_types.size() >= 2 else 0
+	_record("three_bonus_types_round") if gs.round_bonus_types.size() >= 3 else 0
+	_record("five_types_run") if gs.run_win_types.size() >= 5 else 0
+	_record("two_losses_then_bonus") if GameData.is_bonus(k) and prior_losses >= 2 else 0
+	gs.loss_streak = 0
+	# Il giro che ha iniziato sotto 25 chip e vince.
+	_record("win_started_under25") if gs.spin_was_started_low else 0
+
+
 func _after() -> void:
 	_render()
 	if gs.pts >= gs.target():
 		await _round_won()
+	elif gs.pending_free_repeats > 0:
+		gs.pending_free_repeats -= 1
+		gs.bets = gs.last.duplicate()
+		await get_tree().create_timer(0.6).timeout
+		await _spin(true)
 	elif gs.chips < 1:
-		Audio.play_sfx("lose")
+		Style.sfx("lose")
 		SaveData.clear_run()
 		_end_screen("Bancarotta", "Hai finito i chip al round %d su 24." % (gs.b + 1), false)
 	else:
 		SaveData.save_run(gs)
+		_consume_unlock_notices()
+		_show_next_unlock.call_deferred()
 
 
 func _round_won() -> void:
 	busy = true
-	Audio.play_sfx("win")
+	Style.sfx("win")
+	_record_round_unlocks()
 	if gs.b == 23:
 		_victory()
 		return
@@ -448,6 +798,22 @@ func _round_won() -> void:
 	overlay.close()
 
 	gs.money += total
+	if gs.has_joker("restructuring") and gs.b % 3 == 2:
+		gs.money += 5
+	if gs.has_joker("wear"):
+		gs.money += 5
+	# Ricompense economiche condizionate dal round appena completato.
+	if gs.has_joker("energy_saving") and gs.chips * 2 >= gs.round_start_chips:
+		gs.money += 2
+	if gs.has_joker("patience") and gs.round_spins >= 6:
+		gs.money += 2
+	if gs.has_joker("miracle") and gs.pts * 2 >= gs.target() * 3:
+		gs.money += 3
+	# Carota Viola: 20% di deteriorarsi alla fine del round.
+	if "violet_carrot" in gs.jokers and not gs.violet_break_checked and randf() < 0.2:
+		gs.jokers.erase("violet_carrot")
+		gs.violet_break_checked = true
+		_record("violet_carrot_broke")
 	gs.reroll = 0
 	gs.roll_offers()
 	# dopo un boss si può scegliere un consumabile in regalo nel negozio
@@ -455,6 +821,47 @@ func _round_won() -> void:
 	gs.phase = "shop"
 	SaveData.save_run(gs)
 	await _shop_then_next()
+
+
+func _record_round_unlocks() -> void:
+	_record("round_win")
+	_record("rounds_played_total_32")
+	_record("win_round_2") if "2" in gs.round_win_types else 0
+	_record("four_numbers_round") if gs.round_scale_condition_met else 0
+	_record("two_numbers_round") if gs.round_two_numbers_condition_met else 0
+	_record("even_only_win") if gs.round_even_only_condition_met else 0
+	_record("six_nonwinning_bets") if gs.round_six_bet_nonwin else 0
+	_record("single_slot_round") if not gs.round_violation_single_slot and gs.round_bet_types.size() == 1 else 0
+	_record("one_spin_single_bet_round") if gs.round_spins == 1 and gs.round_bet_types.size() == 1 else 0
+	_record("round_max10") if not gs.round_violation_max10 else 0
+	_record("max5_fast_round") if not gs.round_violation_max5 and gs.round_spins < 7 else 0
+	_record("heavy_bet_round") if gs.round_max_bet >= 450 else 0
+	_record("narrow_round") if gs.round_bet_types.size() <= 3 else 0
+	_record("full_wheel_round") if gs.round_bet_types.size() >= 8 else 0
+	_record("three_losses_round_win") if gs.round_losses >= 3 else 0
+	_record("five_losses_round") if gs.round_max_loss_streak >= 5 else 0
+	_record("half_chips_round") if gs.chips * 2 >= gs.round_start_chips else 0
+	_record("six_spins_round") if gs.round_spins >= 6 else 0
+	_record("round_target_150") if gs.pts * 2 >= gs.target() * 3 else 0
+	_record("boss_last_round_win") if gs.round_last_win_bonus else 0
+	_record("bonus_last_round_win") if gs.round_last_win_bonus else 0
+	_record("top_only_round") if gs.round_only_top else 0
+	_record("comeback_round") if gs.round_comeback_ready else 0
+	_record("win_after_under10") if gs.round_became_low else 0
+	_record("ch12_wheel") if gs.counts().get("CH", 0) >= 12 and gs.b == 23 else 0
+	_record("single_slot_ante_no_cons") if gs.b % 3 == 2 and gs.ante_single_slot and gs.ante_bet_types.size() == 1 and not gs.ante_had_consumable else 0
+	_record("rounds_won_run_6") if (gs.b + 1) >= 6 else 0
+	if gs.b % 3 == 1:
+		_record("big_rounds")
+	if gs.b % 3 == 2:
+		gs.bosses_won_run += 1
+		_record("boss_rounds_2")
+		_record("boss_rounds_24")  # in realtà contatore permanente, il target è 24
+		_record("boss_rounds_30")
+		_record("boss_rounds_50")
+		_record("boss_rounds_won_24")
+		_record("boss_350") if gs.chips > 350 else 0
+		_record("boss_under50") if gs.chips < 50 else 0
 
 
 func _shop_then_next() -> void:
@@ -470,11 +877,15 @@ func _shop_then_next() -> void:
 	busy = false
 	_after_blind_started(true)
 	SaveData.save_run(gs)
+	_consume_unlock_notices()
+	_show_next_unlock.call_deferred()
 
 
 func _victory() -> void:
 	var prev := SaveData.wheel_won(gs.wheel_id)
 	SaveData.record_win(gs.wheel_id, gs.stake)
+	SaveData.record_joker_event("run_wins")
+	_consume_unlock_notices()
 	SaveData.clear_run()
 	confetti.burst(Vector2(size.x / 2.0, size.y * 0.5), 160)
 	var text := "Hai battuto tutti e 24 i round."
@@ -484,6 +895,22 @@ func _victory() -> void:
 
 
 func _end_screen(title: String, text: String, won: bool) -> void:
+	pending_end = [title, text, won]
+	if not pending_unlocks.is_empty():
+		busy = false
+		_show_next_unlock.call_deferred()
+		return
+	_show_pending_end()
+
+
+func _show_pending_end() -> void:
+	if pending_end.is_empty():
+		return
+	var data: Array = pending_end
+	pending_end = []
+	var title: String = data[0]
+	var text: String = data[1]
+	var won: bool = data[2]
 	busy = true
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
@@ -508,6 +935,10 @@ func _use_cons(i: int) -> void:
 	if busy:
 		return
 	var r := gs.use_consumable(i)
+	if r["ok"]:
+		gs.round_had_no_cons = false
+		gs.ante_had_consumable = true
+		record_joker_event("consumables_used")
 	if r["msg"] != "":
 		_msg(r["msg"])
 	if r["ok"]:
@@ -549,7 +980,7 @@ func _pause() -> void:
 # ---------------------------------------------------------------- effetti
 
 func _fx(win: int) -> void:
-	Audio.play_sfx("win", 1.0 + minf(float(win) / 2000.0, 0.2), -10.0)
+	Style.sfx("win", 1.0 + minf(float(win) / 2000.0, 0.2), -10.0)
 	score_label.pivot_offset = score_label.size / 2.0
 	var t := create_tween()
 	t.tween_property(score_label, "scale", Vector2(1.35, 1.35), 0.17)

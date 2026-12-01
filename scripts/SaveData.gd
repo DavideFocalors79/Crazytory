@@ -66,3 +66,77 @@ static func record_win(wheel_id: String, stake: int) -> void:
 	won[wheel_id] = maxi(int(won.get(wheel_id, -1)), stake)
 	meta["won"] = won
 	_write(META, meta)
+
+
+## I jolly senza campo `unlock` sono sempre disponibili. Per un jolly con unlock:
+## {"event":"spins","target":100,"hint":"Gira la ruota 100 volte."}
+static func is_joker_unlocked(j: Dictionary) -> bool:
+	if not j.has("unlock"):
+		return true
+	var unlocked: Array = _read(META).get("unlocked_jokers", [])
+	return unlocked.has(j["id"])
+
+
+static func joker_progress(j: Dictionary) -> int:
+	if not j.has("unlock"):
+		return 0
+	var all: Dictionary = _read(META).get("joker_progress", {})
+	return mini(int(all.get(j["id"], 0)), int(j["unlock"]["target"]))
+
+
+## Aggiunge progresso agli sblocchi attivi e restituisce gli ID appena sbloccati.
+## Esempio futuro: SaveData.record_joker_event("spins")
+static func record_joker_event(event: String, amount: int = 1) -> Array[String]:
+	var meta := _read(META)
+	var all: Dictionary = meta.get("joker_progress", {})
+	var unlocked: Array = meta.get("unlocked_jokers", [])
+	var notices: Array = meta.get("unlock_notices", [])
+	var newly: Array[String] = []
+	for j in GameData.all_jokers():
+		if not j.has("unlock"):
+			continue
+		var id: String = j["id"]
+		var req: Dictionary = j["unlock"]
+		if unlocked.has(id) or str(req.get("event", "")) != event:
+			continue
+		var target := maxi(1, int(req.get("target", 1)))
+		var value := mini(target, int(all.get(id, 0)) + amount)
+		all[id] = value
+		if value >= target:
+			unlocked.append(id)
+			newly.append(id)
+			notices.append(id)
+	meta["joker_progress"] = all
+	meta["unlocked_jokers"] = unlocked
+	meta["unlock_notices"] = notices
+	_write(META, meta)
+	return newly
+
+
+static func consume_unlock_notices() -> Array[String]:
+	var meta := _read(META)
+	var raw: Array = meta.get("unlock_notices", [])
+	var out: Array[String] = []
+	for id in raw:
+		if not out.has(str(id)):
+			out.append(str(id))
+	meta["unlock_notices"] = []
+	_write(META, meta)
+	return out
+
+
+static func unlock_notices() -> Array[String]:
+	var raw: Array = _read(META).get("unlock_notices", [])
+	var out: Array[String] = []
+	for id in raw:
+		if not out.has(str(id)):
+			out.append(str(id))
+	return out
+
+
+static func dismiss_unlock_notice(id: String) -> void:
+	var meta := _read(META)
+	var notices: Array = meta.get("unlock_notices", [])
+	notices.erase(id)
+	meta["unlock_notices"] = notices
+	_write(META, meta)

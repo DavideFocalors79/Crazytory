@@ -2,11 +2,7 @@ extends Node
 ## Audio centrale. La musica è opzionale; gli effetti inclusi continuano a funzionare senza di essa.
 
 const SETTINGS := "user://audio_settings.cfg"
-const MUSIC_PATHS := [
-	"res://audio/music/background.ogg",
-	"res://audio/music/background.mp3",
-	"res://audio/music/background.wav",
-]
+const MUSIC_DIR := "res://audio/music"
 const SFX_PATH := "res://audio/sfx/"
 const SFX_VOLUME_DB := -5.0
 
@@ -15,6 +11,8 @@ var music_volume := 0.65
 var sfx_enabled := true
 var sfx_volume := 0.75
 var music_available := false
+var tracks: Array[String] = []
+var selected_track := ""
 var unlocked := false
 var music_player: AudioStreamPlayer
 var players: Array[AudioStreamPlayer] = []
@@ -72,6 +70,28 @@ func set_music_volume(value: float) -> void:
 	_save_settings()
 
 
+func set_track(index: int) -> void:
+	if tracks.is_empty():
+		return
+	index = clampi(index, 0, tracks.size() - 1)
+	_load_track(tracks[index])
+	_save_settings()
+	if unlocked and music_enabled:
+		play_music()
+
+
+func track_index() -> int:
+	return maxi(0, tracks.find(selected_track))
+
+
+func track_name(path: String) -> String:
+	var base := path.get_file().get_basename()
+	base = base.replace("_", " ").replace("-", " ")
+	if base.is_empty():
+		return "Brano"
+	return base.capitalize()
+
+
 func set_sfx_enabled(enabled: bool) -> void:
 	sfx_enabled = enabled
 	_save_settings()
@@ -117,15 +137,54 @@ func _stream(name: String) -> AudioStream:
 
 
 func _load_music() -> void:
-	for path in MUSIC_PATHS:
-		if not ResourceLoader.exists(path):
-			continue
-		var stream := load(path) as AudioStream
-		_loop(stream)
-		music_player.stream = stream
-		music_available = true
+	tracks = _find_tracks()
+	music_available = not tracks.is_empty()
+	if tracks.is_empty():
+		selected_track = ""
+		music_player.stream = null
 		return
-	music_available = false
+	if not tracks.has(selected_track):
+		selected_track = tracks[0]
+	_load_track(selected_track, false)
+
+
+func _find_tracks() -> Array[String]:
+	var found: Dictionary = {}
+	var dir := DirAccess.open(MUSIC_DIR)
+	if dir != null:
+		dir.list_dir_begin()
+		var name := dir.get_next()
+		while name != "":
+			if not dir.current_is_dir() and not name.begins_with("."):
+				var lower := name.to_lower()
+				if lower.ends_with(".ogg") or lower.ends_with(".mp3") or lower.ends_with(".wav"):
+					var path := MUSIC_DIR.path_join(name)
+					if ResourceLoader.exists(path):
+						found[path] = true
+			name = dir.get_next()
+		dir.list_dir_end()
+	# Fallback utile nei build che non espongono la lista PCK.
+	for base in ["background", "music", "song"]:
+		for ext in ["ogg", "mp3", "wav"]:
+			var path := "%s/%s.%s" % [MUSIC_DIR, base, ext]
+			if ResourceLoader.exists(path):
+				found[path] = true
+	var result: Array[String] = []
+	for path in found:
+		result.append(path)
+	result.sort()
+	return result
+
+
+func _load_track(path: String, resume: bool = true) -> void:
+	var was_playing := music_player.playing
+	music_player.stop()
+	var stream := load(path) as AudioStream
+	_loop(stream)
+	music_player.stream = stream
+	selected_track = path
+	if resume and was_playing and music_enabled:
+		music_player.play()
 
 
 func _loop(stream: AudioStream) -> void:
@@ -154,6 +213,7 @@ func _load_settings() -> void:
 	music_volume = clampf(float(cfg.get_value("audio", "music_volume", 0.65)), 0.0, 1.0)
 	sfx_enabled = bool(cfg.get_value("audio", "sfx_enabled", true))
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.75)), 0.0, 1.0)
+	selected_track = str(cfg.get_value("audio", "selected_track", ""))
 
 
 func _save_settings() -> void:
@@ -162,4 +222,5 @@ func _save_settings() -> void:
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("audio", "sfx_enabled", sfx_enabled)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
+	cfg.set_value("audio", "selected_track", selected_track)
 	cfg.save(SETTINGS)

@@ -76,9 +76,14 @@ func _set_tab(i: int) -> void:
 		ch.queue_free()
 	var cards: Array = []
 	if i == 0:
-		for j in GameData.JOKERS:
-			cards.append(GameData.joker_card(j))
-		count_label.text = "%d jolly" % cards.size()
+		var unlocked := 0
+		for j in GameData.all_jokers():
+			if SaveData.is_joker_unlocked(j):
+				unlocked += 1
+				cards.append(GameData.joker_card(j))
+			else:
+				cards.append(GameData.locked_joker_card(j, SaveData.joker_progress(j)))
+		count_label.text = "%d/%d jolly sbloccati" % [unlocked, cards.size()]
 	elif i == 1:
 		for u in GameData.UPGRADES:
 			cards.append(GameData.upgrade_card(u))

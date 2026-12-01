@@ -94,7 +94,7 @@ func run(gs: GameState) -> int:
 	await go.pressed
 	go.queue_free()
 	msg.text = "La moneta vola…"
-	Audio.play_sfx("coin")
+	Style.sfx("coin")
 
 	var red_wins: bool = (r >= b) if gs.has_joker("rig") else (randf() < 0.5)
 	# mezzi giri pari = esce il rosso, dispari = esce il blu
@@ -113,7 +113,7 @@ func run(gs: GameState) -> int:
 
 	coin.winner = true
 	coin.queue_redraw()
-	Audio.play_sfx("wheel_land")
+	Style.sfx("wheel_land")
 	var win_p: PanelContainer = pr if red_wins else pb
 	var lose_p: PanelContainer = pb if red_wins else pr
 	lose_p.modulate.a = 0.35

@@ -108,7 +108,7 @@ func _slot_pos(slot: int) -> Vector2:
 	return Vector2((slot % COLS) * PITCH, (slot / COLS) * PITCH)
 
 
-func run(_gs: GameState) -> int:
+func run(gs: GameState) -> int:
 	alignment = BoxContainer.ALIGNMENT_CENTER
 	add_theme_constant_override("separation", 10)
 	add_child(Style.title("Cash Hunt", "CH"))
@@ -159,26 +159,41 @@ func run(_gs: GameState) -> int:
 	for c in _cells:
 		c.make_target()
 	var idx: int = await chosen
-	Audio.play_sfx("pick")
+	Style.sfx("pick")
+
+	var chosen_set: Array = [idx]
+	if gs.has_joker("lucky_hand"):
+		_hint.text = "Mano Fortunata: scegli una seconda forma."
+		_cells[idx].hot = true
+		_cells[idx].queue_redraw()
+		var idx2: int = await chosen
+		while chosen_set.has(idx2):
+			idx2 = await chosen
+		chosen_set.append(idx2)
+		_cells[idx].hot = false
 
 	for c in _cells:
-		c.mode = "hit" if c.index == idx else "miss"
+		c.mode = "hit" if chosen_set.has(c.index) else "miss"
 		c.hot = false
 		c.scale = Vector2.ONE
 		c.z_index = 0
-		if c.index != idx:
+		if not chosen_set.has(c.index):
 			c.modulate.a = 0.5
-	var hit: Cell = _cells[idx]
-	field.move_child(hit, -1)
+	var best := idx
+	for v in chosen_set:
+		if values[v] > values[best]:
+			best = v
+		field.move_child(_cells[v], -1)
 	var rv := create_tween().set_parallel(true)
 	for c in _cells:
 		rv.tween_property(c, "flip", 0.0, 0.4).set_delay(randf() * 0.2)
-	rv.tween_property(hit, "scale", Vector2(1.6, 1.6), 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	for v in chosen_set:
+		rv.tween_property(_cells[v], "scale", Vector2(1.6, 1.6), 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await rv.finished
-	_hint.text = "Hai colpito %d×" % values[idx]
-	Audio.play_sfx("win", 1.0, -11.0)
+	_hint.text = "Hai colpito %d×" % values[best]
+	Style.sfx("win", 1.0, -11.0)
 
 	var ok := Style.cta("Continua")
 	add_child(ok)
 	await ok.pressed
-	return values[idx]
+	return values[best]

@@ -36,6 +36,7 @@ class Board extends Control:
 	var _rest := 0.0
 	var _stuck := 0.0
 	var _t := 0.0
+	var high_bias := false
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(W, H)
@@ -54,6 +55,8 @@ class Board extends Control:
 	func drop() -> void:
 		ball = Vector2(W / 2.0 + randf_range(-6.0, 6.0), 22.0)
 		vel = Vector2(randf_range(-25.0, 25.0), 0.0)
+		if high_bias and randf() < 0.55:
+			vel.x = (-1.0 if randf() < 0.5 else 1.0) * randf_range(140.0, 220.0)
 		bin = -1
 		hit_bin = -1
 		_rest = 0.0
@@ -182,12 +185,17 @@ class Board extends Control:
 		draw_circle(ball + Vector2(-2.5, -2.5), 2.6, Color(1, 1, 1, 0.85))
 
 
-func run(_gs: GameState) -> int:
+func run(gs: GameState) -> int:
 	alignment = BoxContainer.ALIGNMENT_CENTER
 	add_theme_constant_override("separation", 10)
 	add_child(Style.title("Pachinko", "PA"))
 
 	var board := Board.new()
+	board.high_bias = gs.has_joker("c_moon")
+	if gs.has_joker("extra_bounce"):
+		for i in board.slots.size():
+			if board.slots[i] is int and board.slots[i] == 10:
+				board.slots[i] += 10
 	add_child(board)
 	var msg := Style.wrapped("La pallina sta per cadere…", 16)
 	add_child(msg)
@@ -197,17 +205,25 @@ func run(_gs: GameState) -> int:
 		board.drop()
 		msg.text = "La pallina cade…"
 		var b: int = await board.landed
-		Audio.play_sfx("wheel_land")
+		Style.sfx("wheel_land")
 		var val = board.slots[b]
+		if val is int and val == 10:
+			_record_unlock("pa_min_hits")
 		if val is String:
 			board.double_slots()
-			Audio.play_sfx("double")
+			Style.sfx("double")
 			msg.text = "DOUBLE! I valori raddoppiano e la pallina cade ancora."
 			await Style.sleep(self, 1.4)
 			continue
 		msg.text = "Pallina nello slot %d×" % val
+		if val >= 200:
+			_record_unlock("pa_max")
 		var ok := Style.cta("Continua")
 		add_child(ok)
 		await ok.pressed
 		return val
 	return 0
+
+
+func _record_unlock(event: String) -> void:
+	SaveData.record_joker_event(event)

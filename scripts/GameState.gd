@@ -34,6 +34,61 @@ var forced := ""
 var offer_cons: Array = []
 var boss_reward := ""
 
+# Tracker run/round usati dai jolly e dagli unlock
+var round_spins := 0
+var round_losses := 0
+var round_loss_streak := 0
+var round_max_loss_streak := 0
+var round_bet_types: Dictionary = {}
+var round_win_types: Dictionary = {}
+var round_bonus_types: Dictionary = {}
+var run_win_types: Dictionary = {}
+var run_bonus_types: Dictionary = {}
+var run_bonus_wins := 0
+var numeric_win_streak := 0
+var big_win_streak := 0
+var loss_streak := 0
+var consecutive_bonus_wins := 0
+var number_hunt_bonus := 0.0
+var bosses_won_run := 0
+var round_start_chips := 500
+var round_hit_unbet_spin := false
+var round_became_low := false
+var round_comeback_ready := false
+var round_only_top := true
+var round_last_win_bonus := false
+var round_had_no_cons := true
+var round_max_bet := 0
+var round_max_bet_key := ""
+var round_violation_single_slot := false
+var round_violation_max10 := false
+var round_violation_max5 := false
+var spin_was_started_low := false
+var emergency_used := false
+var loan_used := false
+var loan_round := -1
+var double_jackpot_used := false
+var violet_break_checked := false
+var inactive_joker := ""
+var maintenance_uses := 0
+var lucky_slices: Array = []
+var pending_free_repeats := 0
+var next_reroll_free := false
+var shop_buys_this_visit := 0
+var purchases_since_free_joker := 0
+var next_vip_free := false
+var last_unbet_result := ""
+var all_top_modes := false
+var cycles_repeats := 0
+var ignore_next_boss := false
+var round_scale_condition_met := false
+var round_two_numbers_condition_met := false
+var round_even_only_condition_met := false
+var round_six_bet_nonwin := false
+var ante_single_slot := true
+var ante_had_consumable := false
+var ante_bet_types: Dictionary = {}
+
 
 func new_run(wheel: String = "normal", stake_level: int = 0) -> void:
 	wheel_id = wheel
@@ -51,6 +106,46 @@ func new_run(wheel: String = "normal", stake_level: int = 0) -> void:
 	forced = ""
 	offer_cons = []
 	boss_reward = ""
+	round_spins = 0
+	round_losses = 0
+	round_loss_streak = 0
+	round_max_loss_streak = 0
+	round_bet_types = {}
+	round_win_types = {}
+	round_bonus_types = {}
+	run_win_types = {}
+	run_bonus_types = {}
+	run_bonus_wins = 0
+	numeric_win_streak = 0
+	big_win_streak = 0
+	loss_streak = 0
+	consecutive_bonus_wins = 0
+	number_hunt_bonus = 0.0
+	bosses_won_run = 0
+	round_became_low = false
+	round_comeback_ready = false
+	round_only_top = true
+	round_last_win_bonus = false
+	round_had_no_cons = true
+	spin_was_started_low = false
+	emergency_used = false
+	loan_used = false
+	loan_round = -1
+	double_jackpot_used = false
+	violet_break_checked = false
+	inactive_joker = ""
+	maintenance_uses = 0
+	lucky_slices = []
+	pending_free_repeats = 0
+	cycles_repeats = 0
+	round_scale_condition_met = false
+	round_two_numbers_condition_met = false
+	round_even_only_condition_met = false
+	round_six_bet_nonwin = false
+	next_reroll_free = false
+	shop_buys_this_visit = 0
+	purchases_since_free_joker = 0
+	next_vip_free = false
 	joker_slots = 4 if stake >= 4 else 5
 	reroll = 0
 	cnt = {}
@@ -61,8 +156,45 @@ func new_run(wheel: String = "normal", stake_level: int = 0) -> void:
 
 
 func start_blind() -> void:
+	if b % 3 == 0:
+		ante_single_slot = true
+		ante_had_consumable = false
+		ante_bet_types = {}
 	pts = 0
-	chips = start + (50 if has_joker("bank") else 0)
+	chips = start
+	round_start_chips = chips
+	round_spins = 0
+	round_losses = 0
+	round_loss_streak = 0
+	round_max_loss_streak = 0
+	round_bet_types = {}
+	round_win_types = {}
+	round_bonus_types = {}
+	round_became_low = false
+	round_comeback_ready = false
+	round_only_top = true
+	round_last_win_bonus = false
+	round_had_no_cons = true
+	round_max_bet = 0
+	round_max_bet_key = ""
+	round_violation_single_slot = false
+	round_violation_max10 = false
+	round_violation_max5 = false
+	emergency_used = false
+	double_jackpot_used = false
+	violet_break_checked = false
+	lucky_slices = []
+	pending_free_repeats = 0
+	shop_buys_this_visit = 0
+	if has_joker("boss_debt") and b % 3 == 2:
+		chips += 100
+		round_start_chips = chips
+	# Usura: un jolly casuale resta inattivo per tutto il round, ogni terzo round.
+	inactive_joker = ""
+	if has_joker("wear") and (b + 1) % 3 == 0 and jokers.size() > 1:
+		var candidates: Array = jokers.duplicate()
+		candidates.erase("wear")
+		inactive_joker = candidates.pick_random() if not candidates.is_empty() else ""
 	streak = 0
 	bets = {}
 	hist = []
@@ -72,12 +204,21 @@ func start_blind() -> void:
 		boss = GameData.BOSSES.pick_random()
 		if boss["id"] == "ban":
 			ban = live_keys().pick_random()
+		if ignore_next_boss:
+			boss = null
+			ban = ""
+			ignore_next_boss = false
 	roll_top()
 	build_wheel()
+	roll_lucky_slices()
+
+
+func joker_active(id: String) -> bool:
+	return has_joker(id) and inactive_joker != id
 
 
 func has_joker(id: String) -> bool:
-	return jokers.has(id)
+	return jokers.has(id) and inactive_joker != id
 
 
 func tot() -> int:
@@ -97,7 +238,12 @@ func target() -> int:
 		f += 0.15
 	if stake >= 5:
 		f += 0.15
-	return roundi(GameData.BASE[b / 3] * GameData.MULT[b % 3] * f / 5.0) * 5
+	var out: float = float(GameData.BASE[b / 3]) * GameData.MULT[b % 3] * f
+	if joker_active("flash_loan") and loan_used and b > loan_round:
+		out *= 1.15
+	if joker_active("boss_debt") and b % 3 == 2:
+		out *= 1.15
+	return roundi(out / 5.0) * 5
 
 
 ## Prezzo di negozio con l'effetto della difficoltà (la Nera costa +25%).
@@ -154,18 +300,44 @@ func roll_top() -> void:
 	if boss != null and boss["id"] == "notop":
 		return
 	var keys: Array = live_keys()
+	if has_joker("compass") and last_unbet_result != "":
+		var filtered: Array = keys.filter(func(k): return k != last_unbet_result)
+		if not filtered.is_empty():
+			keys = filtered
 	keys.shuffle()
 	var m := _pick_top()
+	if joker_active("rising_fortune"):
+		m += 5
 	top[keys[0]] = maxi(5, m) if has_joker("top5") else m
+	last_unbet_result = ""
+
+
+func roll_lucky_slices() -> void:
+	lucky_slices = []
+	if not joker_active("lucky_slice_plus"):
+		return
+	var keys := live_keys()
+	keys.shuffle()
+	lucky_slices = keys.slice(0, 2)
 
 
 func _pick_top() -> int:
 	var total := 0.0
 	for w in GameData.TOP_WEIGHTS:
-		total += w[1]
+		var weight: float = w[1]
+		if has_joker("jackpot_risk") and (w[0] == 2 or w[0] == 3):
+			weight *= 4.0
+		if has_joker("silver_hack") and w[0] >= 100:
+			weight *= 0.25
+		total += weight
 	var r := randf() * total
 	for w in GameData.TOP_WEIGHTS:
-		r -= w[1]
+		var weight: float = w[1]
+		if has_joker("jackpot_risk") and (w[0] == 2 or w[0] == 3):
+			weight *= 4.0
+		if has_joker("silver_hack") and w[0] >= 100:
+			weight *= 0.25
+		r -= weight
 		if r < 0.0:
 			return w[0]
 	return 2
@@ -173,8 +345,8 @@ func _pick_top() -> int:
 
 func roll_offers() -> void:
 	var pool: Array = []
-	for j in GameData.JOKERS:
-		if not has_joker(j["id"]):
+	for j in GameData.all_jokers():
+		if SaveData.is_joker_unlocked(j) and j["id"] not in jokers and _joker_available(j["id"]):
 			pool.append(j)
 	pool.shuffle()
 	offer_jokers = pool.slice(0, 3)
@@ -182,6 +354,13 @@ func roll_offers() -> void:
 	var cp: Array = GameData.CONSUMABLES.map(func(c: Dictionary) -> String: return c["id"])
 	cp.shuffle()
 	offer_cons = cp.slice(0, 3)
+
+
+func _joker_available(id: String) -> bool:
+	# Carota compare solo dopo che Carota Viola si è deteriorata nella stessa partita.
+	if id == "carrot":
+		return violet_break_checked
+	return true
 
 
 func random_consumable() -> String:
@@ -328,6 +507,34 @@ func to_dict() -> Dictionary:
 		"streak": streak, "slots": slots, "cnt": cnt, "boss": boss["id"] if boss != null else "", "ban": ban,
 		"reroll": reroll, "offer_jokers": oj, "offer_segs": offer_segs, "top": top,
 		"cons": consumables, "levels": levels, "forced": forced, "offer_cons": offer_cons, "boss_reward": boss_reward,
+		"tracker": {
+			"round_spins": round_spins, "round_losses": round_losses, "round_loss_streak": round_loss_streak,
+			"round_max_loss_streak": round_max_loss_streak, "round_bet_types": round_bet_types,
+			"round_win_types": round_win_types, "round_bonus_types": round_bonus_types,
+			"run_win_types": run_win_types, "run_bonus_types": run_bonus_types,
+			"run_bonus_wins": run_bonus_wins, "numeric_win_streak": numeric_win_streak,
+			"big_win_streak": big_win_streak, "loss_streak": loss_streak, "consecutive_bonus_wins": consecutive_bonus_wins,
+			"number_hunt_bonus": number_hunt_bonus, "bosses_won_run": bosses_won_run, "round_start_chips": round_start_chips,
+			"round_became_low": round_became_low, "round_comeback_ready": round_comeback_ready,
+			"round_only_top": round_only_top, "round_last_win_bonus": round_last_win_bonus,
+			"round_had_no_cons": round_had_no_cons, "round_max_bet": round_max_bet, "round_max_bet_key": round_max_bet_key,
+			"round_violation_single_slot": round_violation_single_slot, "round_violation_max10": round_violation_max10,
+			"round_violation_max5": round_violation_max5, "spin_was_started_low": spin_was_started_low,
+			"emergency_used": emergency_used, "loan_used": loan_used, "double_jackpot_used": double_jackpot_used,
+			"loan_round": loan_round,
+			"violet_break_checked": violet_break_checked, "inactive_joker": inactive_joker, "maintenance_uses": maintenance_uses,
+			"lucky_slices": lucky_slices, "pending_free_repeats": pending_free_repeats,
+			"cycles_repeats": cycles_repeats,
+			"round_scale_condition_met": round_scale_condition_met,
+			"round_two_numbers_condition_met": round_two_numbers_condition_met,
+			"round_even_only_condition_met": round_even_only_condition_met,
+			"round_six_bet_nonwin": round_six_bet_nonwin,
+			"ante_single_slot": ante_single_slot, "ante_had_consumable": ante_had_consumable,
+			"ante_bet_types": ante_bet_types,
+			"next_reroll_free": next_reroll_free, "shop_buys_this_visit": shop_buys_this_visit,
+			"purchases_since_free_joker": purchases_since_free_joker, "last_unbet_result": last_unbet_result,
+					"next_vip_free": next_vip_free, "ignore_next_boss": ignore_next_boss,
+		},
 	}
 
 
@@ -346,7 +553,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	g.streak = int(d.get("streak", 0))
 	g.reroll = int(d.get("reroll", 0))
 	g.ban = str(d.get("ban", ""))
-	g.jokers = Array(d.get("jokers", []))
+	g.jokers = Array(d.get("jokers", [])).filter(func(id) -> bool: return not GameData.joker(str(id)).is_empty())
 	g.slots = Array(d.get("slots", []))
 	g.offer_segs = Array(d.get("offer_segs", []))
 	g.last = _ints(d.get("last", {}))
@@ -357,6 +564,58 @@ static func from_dict(d: Dictionary) -> GameState:
 	g.forced = str(d.get("forced", ""))
 	g.offer_cons = Array(d.get("offer_cons", []))
 	g.boss_reward = str(d.get("boss_reward", ""))
+	var t: Dictionary = d.get("tracker", {})
+	g.round_spins = int(t.get("round_spins", 0))
+	g.round_losses = int(t.get("round_losses", 0))
+	g.round_loss_streak = int(t.get("round_loss_streak", 0))
+	g.round_max_loss_streak = int(t.get("round_max_loss_streak", 0))
+	g.round_bet_types = _ints(t.get("round_bet_types", {}))
+	g.round_win_types = _ints(t.get("round_win_types", {}))
+	g.round_bonus_types = _ints(t.get("round_bonus_types", {}))
+	g.run_win_types = _ints(t.get("run_win_types", {}))
+	g.run_bonus_types = _ints(t.get("run_bonus_types", {}))
+	g.run_bonus_wins = int(t.get("run_bonus_wins", 0))
+	g.numeric_win_streak = int(t.get("numeric_win_streak", 0))
+	g.big_win_streak = int(t.get("big_win_streak", 0))
+	g.loss_streak = int(t.get("loss_streak", 0))
+	g.consecutive_bonus_wins = int(t.get("consecutive_bonus_wins", 0))
+	g.number_hunt_bonus = float(t.get("number_hunt_bonus", 0.0))
+	g.bosses_won_run = int(t.get("bosses_won_run", 0))
+	g.round_start_chips = int(t.get("round_start_chips", g.start))
+	g.round_became_low = bool(t.get("round_became_low", false))
+	g.round_comeback_ready = bool(t.get("round_comeback_ready", false))
+	g.round_only_top = bool(t.get("round_only_top", true))
+	g.round_last_win_bonus = bool(t.get("round_last_win_bonus", false))
+	g.round_had_no_cons = bool(t.get("round_had_no_cons", true))
+	g.round_max_bet = int(t.get("round_max_bet", 0))
+	g.round_max_bet_key = str(t.get("round_max_bet_key", ""))
+	g.round_violation_single_slot = bool(t.get("round_violation_single_slot", false))
+	g.round_violation_max10 = bool(t.get("round_violation_max10", false))
+	g.round_violation_max5 = bool(t.get("round_violation_max5", false))
+	g.spin_was_started_low = bool(t.get("spin_was_started_low", false))
+	g.emergency_used = bool(t.get("emergency_used", false))
+	g.loan_used = bool(t.get("loan_used", false))
+	g.loan_round = int(t.get("loan_round", -1))
+	g.double_jackpot_used = bool(t.get("double_jackpot_used", false))
+	g.violet_break_checked = bool(t.get("violet_break_checked", false))
+	g.inactive_joker = str(t.get("inactive_joker", ""))
+	g.maintenance_uses = int(t.get("maintenance_uses", 0))
+	g.lucky_slices = Array(t.get("lucky_slices", []))
+	g.pending_free_repeats = int(t.get("pending_free_repeats", 0))
+	g.cycles_repeats = int(t.get("cycles_repeats", 0))
+	g.round_scale_condition_met = bool(t.get("round_scale_condition_met", false))
+	g.round_two_numbers_condition_met = bool(t.get("round_two_numbers_condition_met", false))
+	g.round_even_only_condition_met = bool(t.get("round_even_only_condition_met", false))
+	g.round_six_bet_nonwin = bool(t.get("round_six_bet_nonwin", false))
+	g.ante_single_slot = bool(t.get("ante_single_slot", true))
+	g.ante_had_consumable = bool(t.get("ante_had_consumable", false))
+	g.ante_bet_types = _ints(t.get("ante_bet_types", {}))
+	g.next_reroll_free = bool(t.get("next_reroll_free", false))
+	g.shop_buys_this_visit = int(t.get("shop_buys_this_visit", 0))
+	g.purchases_since_free_joker = int(t.get("purchases_since_free_joker", 0))
+	g.next_vip_free = bool(t.get("next_vip_free", false))
+	g.ignore_next_boss = bool(t.get("ignore_next_boss", false))
+	g.last_unbet_result = str(t.get("last_unbet_result", ""))
 	for id in d.get("offer_jokers", []):
 		var j := GameData.joker(str(id))
 		if not j.is_empty():
